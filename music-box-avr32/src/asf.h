@@ -119,10 +119,13 @@
 #include <udc.h>
 #include <udd.h>
 
-// From module: USB Device Vendor Class (Single Interface Device)
-#include <udi_vendor.h>
+// From module: USB Device CDC Class (Single Interface Device)
+#include <udi_cdc.h>
 
-// From module: USB Vendor Protocol
-#include <usb_protocol_vendor.h>
+// From module: USB Device MIDI Class (custom implementation)
+#include <udi_midi.h>
+
+// From module: USB Device Audio Class (custom UAC1 microphone)
+#include <udi_audio.h>
 
 #endif // ASF_H

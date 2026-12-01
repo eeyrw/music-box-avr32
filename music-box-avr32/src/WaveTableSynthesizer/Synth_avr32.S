@@ -47,6 +47,8 @@
 .equ pLastSoundUnit,pMixOut+4
 .equ pVolume,pLastSoundUnit+4
 
+#define PA_GPIO_TGL_REG (0xffff1000+0x4C)
+
 .section .text
 SynthAsmFrame:
 #define pSoundUnit r8
@@ -58,6 +60,7 @@ SynthAsmFrame:
 
 pushm	r0-r3,r4-r7,lr
 #define mixOut r3
+lda.w	r0, RawOutBuffer	// r0 = raw (pre-volume) capture pointer
 frameLoopSynth:
 mov loopIndex, POLY_NUM
 mov mixOut, 0
@@ -95,7 +98,7 @@ loopSynth:
     ld.w r5,pSoundUnit[pWaveTableLen]
     lsl  r5,8 //pWaveTableLen*=256    
 	cp.w r5,r6
-    brhs wavePosUpdateEnd  //brhs:">="
+    brhi wavePosUpdateEnd  //brhi: ">" skip wrap only when len<<8 > newPos
     ld.w r5,pSoundUnit[pWaveTableLoopLen]
     lsl r5,8 //waveTableLoopLen*=256
     sub r6,r5
@@ -108,22 +111,50 @@ sub pSoundUnit,-SoundUnitSize
 cp.w loopIndex,0
 brne loopSynth
 
-asr mixOut,8 // mixOut/=255 ( envelope)
+asr mixOut,8 // envelope normalize: raw ~= sum of per-voice samples
 
-mov r5,70
-mul mixOut,r5 //pre vol
+// Fixed pre-gain to reserve headroom for polyphony (prevents hard clipping).
+mov r5,48
+mul mixOut,r5
 asr mixOut,8
-
-
 
 mov pSoundUnit,r12
 
-ld.uh r6,pSoundUnit[pVolume]
-mul mixOut,r6 //main vol
-asr mixOut,10
-sats mixOut,16 //clip into -32768 ~ 32767
+// Clamp the raw (pre-volume) mix to int16.
+mov r5,-32768
+cp.w mixOut,r5
+brge rawLowerOk
+mov mixOut,r5
+rawLowerOk:
+mov r5,32767
+cp.w mixOut,r5
+brle rawSatEnd
+mov mixOut,r5
+rawSatEnd:
 
+// Raw (pre-volume) mix -> struct.mixOut (LED/VU) and the raw capture buffer.
+// Written stereo-interleaved (L=R) because udi_audio_capture_write() reads
+// frames[n*2] / frames[n*2+1] expecting interleaved stereo.
 st.w pSoundUnit[pMixOut],mixOut
+st.h r0++,mixOut
+st.h r0++,mixOut
+
+// Apply the volume knob: this scaled value is the I2S/DAC output only.
+ld.uh r6,pSoundUnit[pVolume]
+mul mixOut,r6
+asr mixOut,10
+
+// Clamp the scaled output to int16 (defensive).
+mov r5,-32768
+cp.w mixOut,r5
+brge outLowerOk
+mov mixOut,r5
+outLowerOk:
+mov r5,32767
+cp.w mixOut,r5
+brle outSatEnd
+mov mixOut,r5
+outSatEnd:
 
 st.h framePtr++,mixOut
 st.h framePtr++,mixOut
