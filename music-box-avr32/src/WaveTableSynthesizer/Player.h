@@ -1,14 +1,14 @@
-#ifndef __PLAYER_H__
-#define __PLAYER_H__
+#ifndef PLAYER_H
+#define PLAYER_H
 
 #include <stdint.h>
 #include "SynthCore.h"
 
 
-enum PLAY_STATUS{
-    STATUS_STOP=0,
-    STATUS_REDAY_TO_PLAY=1,
-    STATUS_PLAYING=2
+enum PlayStatus {
+    STATUS_STOP = 0,
+    STATUS_READY_TO_PLAY = 1,
+    STATUS_PLAYING = 2
 };
 
 typedef struct _Player

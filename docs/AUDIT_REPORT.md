@@ -41,7 +41,7 @@ D:\Atmel\Studio\7.0\AtmelStudio.exe "<...>\music-box-avr32.atsln" ^
 | 4 | P2 | 构建 / `EnvelopeTable.h` | `AlgorithmTest.c` 被编入固件（拉入无谓代码/告警）；`EnvelopeTable` 声明与定义 const 不一致 | **已修复** |
 | 5 | P1 | `main.c` `ADCInit` | ADC 时钟 `PRESCAL=1` 按“12 MHz CPU”旧假设配置，实际 PBA≈48 MHz → `f_ADC=12 MHz`，超过 datasheet 10-bit 的 5 MHz 上限 2.4× | **已修复** |
 | 6 | P1 | `main.c` 音量路径 | 电位器读数直接作为逐样本增益，无平滑 → 抖动/拉链噪声 | **已修复**（一阶 IIR LPF） |
-| 7 | 设计 | `GenDecayEnvlopeAsm` | 包络衰减启动绑在“波表位置到达 attack 区”，低音几乎不衰减，配合 round-robin 声部易堆积 | 未改（设计取舍） |
+| 7 | 设计 | `GenDecayEnvelopeAsm` | 包络衰减启动绑在“波表位置到达 attack 区”，低音几乎不衰减，配合 round-robin 声部易堆积 | 未改（设计取舍） |
 | 8 | 设计 | 双缓冲 | PDCA ping-pong 逻辑正确，但无 underrun 保护；主循环耗时过长会漏填 | 未改（健壮性） |
 | 9 | 低 | `Player.c` | 乐谱指针无边界检查，异常数据可能越界读 Flash | 未改 |
 | 10 | 低 | `AlgorithmTest.c` | 参考实现 `SynthC` 与 ASM 不等价（无插值、回绕条件不同），测试已陈旧 | 未改 |
@@ -139,7 +139,7 @@ static int16_t ReadADCSmoothed(uint16_t chn)
 
 ## 5. 尚未处理的设计层问题（建议后续）
 
-1. **包络触发**：`(wavetablePos>>8) >= waveTableAttackLen` 才推进包络，低音 attack 区极长 → 低音久不衰减；可考虑按样本时间/独立计数驱动包络。
+1. **包络触发**：`(waveTablePos>>8) >= waveTableAttackLen` 才推进包络，低音 attack 区极长 → 低音久不衰减；可考虑按样本时间/独立计数驱动包络。
 2. **无 underrun 监测**：若 `SynthAsmFrame` 一帧耗时超过缓冲区周期（16 ms），会漏填导致卡顿。
 3. **乐谱指针越界**：`PlayerProcess`/`PlayUpdateNextScoreTick` 应对 `Score[]` 做边界判断。
 4. **参考测试陈旧**：`AlgorithmTest.c` 的 `SynthC` 与 ASM 不等价（无插值/回绕不同），如需回归测试需重写。

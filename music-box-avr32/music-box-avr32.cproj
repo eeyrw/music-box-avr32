@@ -518,7 +518,7 @@
     <Compile Include="src\WaveTableSynthesizer\EnvelopeTable.h">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\WaveTableSynthesizer\EnvelopTable.c">
+    <Compile Include="src\WaveTableSynthesizer\EnvelopeTable.c">
       <SubType>compile</SubType>
     </Compile>
     <Compile Include="src\WaveTableSynthesizer\Player.c">

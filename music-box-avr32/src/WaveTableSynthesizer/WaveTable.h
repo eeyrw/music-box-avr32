@@ -1,5 +1,5 @@
-#ifndef __WAVETABLE__
-#define __WAVETABLE__
+#ifndef WAVETABLE_H
+#define WAVETABLE_H
 // Sample name: STW PIANO f D4
 // Sample's base frequency: 588.2693256717 Hz
 // Sample's sample rate: 32000 Hz

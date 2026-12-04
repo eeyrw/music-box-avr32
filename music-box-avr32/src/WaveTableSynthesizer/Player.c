@@ -21,7 +21,7 @@ void PlayerProcess(Player *player)
 
     if (player->decayGenTick >= 100)
     {
-        GenDecayEnvlopeAsm(&(player->mainSynthesizer));
+        GenDecayEnvelopeAsm(&(player->mainSynthesizer));
         player->decayGenTick = 0;
     }
     if (player->status == STATUS_PLAYING)

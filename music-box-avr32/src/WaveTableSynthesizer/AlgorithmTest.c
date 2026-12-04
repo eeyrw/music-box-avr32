@@ -51,7 +51,7 @@ void PrintParameters(Synthesizer* synth)
     printf("%12s","Chn WavePos");
     for(uint8_t k=0;k<POLY_NUM;k++)
     {
-        printf("%6lu ",soundUnits[k].wavetablePos);
+        printf("%6lu ",soundUnits[k].waveTablePos);
     }
     printf("\n");
 
@@ -110,7 +110,7 @@ uint8_t SynthParamterCompare(Synthesizer* synthA,Synthesizer* synthB)
             error++;
         if(sa[k].envelopePos!=sb[k].envelopePos)
             error++;
-        if(sa[k].wavetablePos!=sb[k].wavetablePos)
+        if(sa[k].waveTablePos!=sb[k].waveTablePos)
             error++;
         if(sa[k].increment!=sb[k].increment)
             error++;
@@ -148,8 +148,8 @@ void TestSynth(void)
             //SynthAsm(&synthesizerASM);
             //SynthC(&synthesizerC);
         //}
-        //GenDecayEnvlopeAsm(&synthesizerASM);
-        //GenDecayEnvlopeC(&synthesizerC);
+        //GenDecayEnvelopeAsm(&synthesizerASM);
+        //GenDecayEnvelopeC(&synthesizerC);
         //printf("=============%d==============\n", i);
         //if (SynthParamterCompare(&synthesizerC, &synthesizerASM) > 0 && maxErrorCnt--==0)
             //break;

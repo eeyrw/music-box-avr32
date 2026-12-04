@@ -1,5 +1,5 @@
-#ifndef __ENVELOP_TABLE_H__
-#define __ENVELOP_TABLE_H__
+#ifndef ENVELOPE_TABLE_H
+#define ENVELOPE_TABLE_H
 
 #include <stdint.h>
 

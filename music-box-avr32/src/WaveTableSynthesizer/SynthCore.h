@@ -1,5 +1,5 @@
-#ifndef __SYNTH_CORE_H__
-#define __SYNTH_CORE_H__
+#ifndef SYNTH_CORE_H
+#define SYNTH_CORE_H
 
 #include <stdint.h>
 
@@ -7,7 +7,7 @@
 
 typedef struct _SoundUnit
 {
-	uint32_t wavetablePos;
+	uint32_t waveTablePos;
 	uint32_t waveTableAddress;
 	uint32_t waveTableLen;
 	uint32_t waveTableLoopLen;
@@ -29,8 +29,8 @@ typedef struct _Synthesizer
 
 typedef struct _SampleInfo
 {
-	uint8_t sampleCoverlowerPitch;
-	uint8_t sampleCoverupperPitch;
+	uint8_t sampleCoverLowerPitch;
+	uint8_t sampleCoverUpperPitch;
 	uint8_t sampleBasePitch;
 	uint8_t reserved;
 	uint32_t sampleAddr;
@@ -53,11 +53,11 @@ extern void SynthInit(Synthesizer *synth);
 extern void NoteOnGreedy(Synthesizer *synth, uint8_t note);
 extern void NoteOnC(Synthesizer *synth, uint8_t note);
 extern void SynthC(Synthesizer *synth);
-extern void GenDecayEnvlopeC(Synthesizer *synth);
+extern void GenDecayEnvelopeC(Synthesizer *synth);
 //#endif
 
 extern void NoteOnAsm(Synthesizer *synth, uint8_t note);
-extern void GenDecayEnvlopeAsm(Synthesizer *synth);
+extern void GenDecayEnvelopeAsm(Synthesizer *synth);
 extern void SynthAsmFrame(Synthesizer *synth,int16_t* framePtr,uint32_t frameSize);
 
 #endif

@@ -17,7 +17,7 @@
 | `src/app_led.c/.h` | LED VU（PWM 亮度） |
 | `src/app_console.c/.h` | CDC 调试控制台（命令 + 统计上报） |
 | `src/app_midi.c/.h` | USB-MIDI 输入 → 合成器 `NoteOnAsm` |
-| `src/WaveTableSynthesizer/` | 合成核心：`Player.c`（曲谱/时序）、`SynthCore.c`（C 参考）、`Synth_avr32.S`（实际使用的汇编）、`WaveTable.c`、`EnvelopTable.c`、`score.c` |
+| `src/WaveTableSynthesizer/` | 合成核心：`Player.c`（曲谱/时序）、`SynthCore.c`（C 参考）、`Synth_avr32.S`（实际使用的汇编）、`WaveTable.c`、`EnvelopeTable.c`、`score.c` |
 
 所有 `app_*.c` 位于 `src/`，复用现有 include 路径；已在 `music-box-avr32.cproj` 的 `<Compile>` 中登记。
 

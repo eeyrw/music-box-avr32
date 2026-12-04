@@ -11,7 +11,7 @@ void SynthInit(Synthesizer *synth)
 	for (uint8_t i = 0; i < POLY_NUM; i++)
 	{
 		soundUnits[i].increment = 0;
-		soundUnits[i].wavetablePos = 0;
+		soundUnits[i].waveTablePos = 0;
 		soundUnits[i].envelopeLevel = 0;
 		soundUnits[i].envelopePos = 0;
 		soundUnits[i].val = 0;
@@ -30,7 +30,7 @@ void NoteOnC(Synthesizer *synth, uint8_t note)
 
 	cpu_irq_disable();
 	soundUnits[lastSoundUnit].increment = WaveTable_Increment[note & 0x7F];
-	soundUnits[lastSoundUnit].wavetablePos = 0;
+	soundUnits[lastSoundUnit].waveTablePos = 0;
 	soundUnits[lastSoundUnit].waveTableAddress = (uint32_t)WaveTable;
 	soundUnits[lastSoundUnit].waveTableLen = WAVETABLE_LEN;
 	soundUnits[lastSoundUnit].waveTableLoopLen = WAVETABLE_LOOP_LEN;
@@ -65,7 +65,7 @@ void NoteOnGreedy(Synthesizer *synth, uint8_t note)
 cpu_irq_disable();
 
 			soundUnits[minimalLevelUnitIdx].increment = WaveTable_Increment[note & 0x7F];
-			soundUnits[minimalLevelUnitIdx].wavetablePos = 0;
+			soundUnits[minimalLevelUnitIdx].waveTablePos = 0;
 			soundUnits[minimalLevelUnitIdx].waveTableAddress = (uint32_t)WaveTable;
 			soundUnits[minimalLevelUnitIdx].waveTableLen = WAVETABLE_LEN;
 			soundUnits[minimalLevelUnitIdx].waveTableLoopLen = WAVETABLE_LOOP_LEN;
@@ -88,26 +88,26 @@ void SynthC(Synthesizer *synth)
 		if (soundUnits[i].envelopeLevel != 0)
 		{
 			pWaveTable = (int16_t *)soundUnits[i].waveTableAddress;
-			waveTablePosInt = (soundUnits[i].wavetablePos) >> 8;
+			waveTablePosInt = (soundUnits[i].waveTablePos) >> 8;
 			soundUnits[i].val = ((int32_t)soundUnits[i].envelopeLevel) * pWaveTable[waveTablePosInt];
 			soundUnits[i].sampleVal = pWaveTable[waveTablePosInt];
 			uint32_t waveTablePos = soundUnits[i].increment +
-									soundUnits[i].wavetablePos;
+									soundUnits[i].waveTablePos;
 
 			if (waveTablePos >= soundUnits[i].waveTableLen << 8)
 				waveTablePos -= soundUnits[i].waveTableLoopLen << 8;
-			soundUnits[i].wavetablePos = waveTablePos;
+			soundUnits[i].waveTablePos = waveTablePos;
 			synth->mixOut += soundUnits[i].val;
 		}
 	}
 }
 
-void GenDecayEnvlopeC(Synthesizer *synth)
+void GenDecayEnvelopeC(Synthesizer *synth)
 {
 	SoundUnit *soundUnits = synth->SoundUnitList;
 	for (uint32_t i = 0; i < POLY_NUM; i++)
 	{
-		if ((soundUnits[i].wavetablePos >> 8) >= soundUnits[i].waveTableAttackLen &&
+		if ((soundUnits[i].waveTablePos >> 8) >= soundUnits[i].waveTableAttackLen &&
 			soundUnits[i].envelopePos < (sizeof(EnvelopeTable) - 1))
 		{
 			soundUnits[i].envelopeLevel = EnvelopeTable[soundUnits[i].envelopePos];

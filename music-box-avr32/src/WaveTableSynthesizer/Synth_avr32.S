@@ -4,12 +4,12 @@
 
 //.set noreorder
 .global SynthAsmFrame
-.global GenDecayEnvlopeAsm
+.global GenDecayEnvelopeAsm
 .global NoteOnAsm
 
 // typedef struct _SoundUnit
 // {
-//     uint32_t wavetablePos;
+//     uint32_t waveTablePos;
 //     uint32_t waveTableAddress;
 //     uint32_t waveTableLen;
 //     uint32_t waveTableLoopLen;
@@ -28,7 +28,7 @@
 //     uint32_t lastSoundUnit;
 // }Synthesizer;
 
-.equ pWavetablePos , 0
+.equ pWaveTablePos , 0
 .equ pWaveTableAddress , 4
 .equ pWaveTableLen , 8
 .equ pWaveTableLoopLen , 12
@@ -57,7 +57,7 @@
 // void SynthAsmFrame(Synthesizer* synth, int16_t* framePtr, uint32_t frameSize)
 //   r12 = synth, r11 = framePtr, r10 = frameSize (halfwords = 2 * frames)
 //
-// Voice-outer scheduling: each voice's per-note constants (wavetable address,
+// Voice-outer scheduling: each voice's per-note constants (waveTable address,
 // length, increment, envelope level) are read once per block instead of once
 // per sample. Each voice walks every frame accumulating envelope*sample into an
 // int32 buffer; a final pass applies normalization, pre-gain, saturation, the
@@ -75,26 +75,26 @@ st.w	r0[0],r11
 lda.w	r0,SynthAccum
 mov	r1,0
 mov	r2,r10
-synthZeroLoop:
+.Lzero_loop:
 st.w	r0++,r1
 sub	r2,1
-brne	synthZeroLoop
+brne	.Lzero_loop
 
 // ---- Voice-outer loop -------------------------------------------------------
 mov	r6,r12				// r6 = SoundUnit* (walks the list)
-synthVoiceLoop:
+.Lvoice_loop:
 ld.w	r5,r6[pEnvelopeLevel]		// envelope level (constant within the block)
 cp.w	r5,0
-breq	synthVoiceNext
+breq	.Lvoice_next
 
-ld.w	r1,r6[pWavetablePos]		// r1 = wavetablePos (24.8 fixed point)
+ld.w	r1,r6[pWaveTablePos]		// r1 = waveTablePos (24.8 fixed point)
 ld.w	r2,r6[pIncrement]		// r2 = increment
 ld.w	r3,r6[pWaveTableAddress]	// r3 = waveTableAddress (read per voice)
 ld.w	r4,r6[pWaveTableLen]
 lsl	r4,8				// r4 = waveTableLen<<8 (loop boundary)
 lda.w	r0,SynthAccum			// r0 = accumulator cursor
 mov	r7,r10				// r7 = frame counter
-synthFrameLoop:
+.Lframe_loop:
     mov	r8,r1
     lsr	r8,8
     lsl	r8,1
@@ -110,24 +110,24 @@ synthFrameLoop:
     mac	r9,r5,r8		// acc[frame] += envelope * sample
     st.w r0[0],r9
     sub	r0,-4
-    add	r1,r2			// wavetablePos += increment
+    add	r1,r2			// waveTablePos += increment
     cp.w	r1,r4
-    brlo	synthNoWrap
+    brlo	.Lno_wrap
     ld.w r9,r6[pWaveTableLoopLen]
     lsl	r9,8
     sub	r1,r9			// wrapped: pos -= loopLen<<8
-synthNoWrap:
+.Lno_wrap:
     sub	r7,1
-    brne	synthFrameLoop
+    brne	.Lframe_loop
 
-st.w	r6[pWavetablePos],r1		// commit the advanced position
+st.w	r6[pWaveTablePos],r1		// commit the advanced position
 
-synthVoiceNext:
+.Lvoice_next:
 sub	r6,-SoundUnitSize
 mov	r8,r6
 sub	r8,r12
 cp.w	r8,SoundUnitSize*POLY_NUM
-brne	synthVoiceLoop
+brne	.Lvoice_loop
 
 // ---- Final mix: normalize, pre-gain, clamp, write both outputs --------------
 lda.w	r0,SynthAccum
@@ -136,7 +136,7 @@ lda.w	r9,SynthFramePtr
 ld.w	r11,r9[0]			// output frame pointer (DAC)
 ld.uh	r5,r12[pVolume]			// volume knob (constant within the block)
 mov	r7,r10				// frame counter
-synthMixLoop:
+.Lmix_loop:
     ld.w r1,r0[0]
     sub	r0,-4
     asr	r1,8			// normalize by envelope full-scale
@@ -145,14 +145,14 @@ synthMixLoop:
     asr	r1,8			// fixed pre-gain
     mov	r2,-32768			// clamp raw (pre-volume) mix to int16
     cp.w r1,r2
-    brge synthRawLoOk
+    brge .Lraw_low_ok
     mov	r1,r2
-synthRawLoOk:
+.Lraw_low_ok:
     mov	r2,32767
     cp.w r1,r2
-    brle synthRawHiOk
+    brle .Lraw_high_ok
     mov	r1,r2
-synthRawHiOk:
+.Lraw_high_ok:
     st.h r3++,r1			// raw L=R (USB mic / VU feed)
     st.h r3++,r1
     mov	r4,r1			// remember last raw mix for struct.mixOut
@@ -160,18 +160,18 @@ synthRawHiOk:
     asr	r1,10			// apply volume knob
     mov	r2,-32768			// clamp scaled output to int16
     cp.w r1,r2
-    brge synthOutLoOk
+    brge .Lout_low_ok
     mov	r1,r2
-synthOutLoOk:
+.Lout_low_ok:
     mov	r2,32767
     cp.w r1,r2
-    brle synthOutHiOk
+    brle .Lout_high_ok
     mov	r1,r2
-synthOutHiOk:
+.Lout_high_ok:
     st.h r11++,r1			// scaled L=R (I2S/DAC)
     st.h r11++,r1
     sub	r7,1
-    brne	synthMixLoop
+    brne	.Lmix_loop
 
 st.w	r12[pMixOut],r4
 
@@ -179,19 +179,19 @@ ldm	sp++,r0-r11,pc
 
 
 
-GenDecayEnvlopeAsm:
-#define pSoundUnitGenEnv r8
-#define loopIndexGenEnv r9
+GenDecayEnvelopeAsm:
+#define pUnitEnv r8
+#define envLoopCount r9
 pushm	r4-r7,lr
-mov pSoundUnitGenEnv,r12
-mov loopIndexGenEnv,POLY_NUM
-loopGenDecayEnvlope:
-// void GenDecayEnvlopeC(Synthesizer* synth)
+mov pUnitEnv,r12
+mov envLoopCount,POLY_NUM
+.Lenv_loop:
+// void GenDecayEnvelopeC(Synthesizer* synth)
 // {
 //     SoundUnit* soundUnits = synth->SoundUnitList//
 //     for (uint32_t i = 0// i < POLY_NUM// i++)
 //     {
-//         if((soundUnits[i].wavetablePos>>8) >=soundUnits[i].waveTableAttackLen &&
+//         if((soundUnits[i].waveTablePos>>8) >=soundUnits[i].waveTableAttackLen &&
 //                 soundUnits[i].envelopePos <sizeof(EnvelopeTable)-1)
 //         {
 //             soundUnits[i].envelopeLevel = EnvelopeTable[soundUnits[i].envelopePos]//
@@ -199,26 +199,26 @@ loopGenDecayEnvlope:
 //         }
 //     }
 // }
-    ld.w r5,pSoundUnitGenEnv[pWavetablePos]
-    ld.w r6,pSoundUnitGenEnv[pWaveTableAttackLen]
+    ld.w r5,pUnitEnv[pWaveTablePos]
+    ld.w r6,pUnitEnv[pWaveTableAttackLen]
     lsl r6,8
 	cp.w r5,r6
-    brlo conditionEnd // brlo: unsigned"<"
-    ld.w r5,pSoundUnitGenEnv[pEnvelopePos]
+    brlo .Lenv_skip // brlo: unsigned "<"
+    ld.w r5,pUnitEnv[pEnvelopePos]
     mov r6,(ENVELOP_LEN-1)
 	cp.w r5,r6
-    brhs conditionEnd // bhs Higher or same (unsigned >= )
+    brhs .Lenv_skip // bhs: unsigned ">="
 	lda.w r6,EnvelopeTable
     add r6,r5
-    ld.ub r6,r6   // Load envelope to r6
-    st.w pSoundUnitGenEnv[pEnvelopeLevel],r6
+    ld.ub r6,r6   // load envelope level
+    st.w pUnitEnv[pEnvelopeLevel],r6
     sub r5,-1
-	st.w pSoundUnitGenEnv[pEnvelopePos],r5
-    conditionEnd:
-sub loopIndexGenEnv,1 // set n = n-1
-sub pSoundUnitGenEnv,-SoundUnitSize
-cp.w loopIndexGenEnv,0
-brne loopGenDecayEnvlope
+	st.w pUnitEnv[pEnvelopePos],r5
+.Lenv_skip:
+sub envLoopCount,1 // n = n-1
+sub pUnitEnv,-SoundUnitSize
+cp.w envLoopCount,0
+brne .Lenv_loop
 ldm	sp++,r4-r7,pc
 
 
@@ -235,7 +235,7 @@ mov pSynth,r12
 
 //     //disable_interrupts()//
 //     soundUnits[lastSoundUnit].increment = WaveTable_Increment[note&0x7F]//
-//     soundUnits[lastSoundUnit].wavetablePos = 0//
+//     soundUnits[lastSoundUnit].waveTablePos = 0//
 //     soundUnits[lastSoundUnit].waveTableAddress = (uint32_t)WaveTable//
 //     soundUnits[lastSoundUnit].waveTableLen = WAVETABLE_LEN//
 //     soundUnits[lastSoundUnit].waveTableLoopLen = WAVETABLE_LOOP_LEN//
@@ -266,7 +266,7 @@ ssrf	0x10
 
 st.w pSynth[pIncrement],r5
 mov r5,0
-st.w pSynth[pWavetablePos],r5
+st.w pSynth[pWaveTablePos],r5
 lda.w r5,WaveTable
 st.w pSynth[pWaveTableAddress],r5
 mov r5,WAVETABLE_LEN
@@ -289,9 +289,9 @@ ld.w r5,pSynth[pLastSoundUnit]
 
 sub r5,-1
 cp.w r5,POLY_NUM
-brne updateLastSoundUnitEnd
+brne .Lnote_wrap_done
 mov r5,0
-updateLastSoundUnitEnd:
+.Lnote_wrap_done:
 st.w pSynth[pLastSoundUnit],r5
 
 ldm	sp++,r4-r7,pc
