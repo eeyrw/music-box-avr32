@@ -1,0 +1,44 @@
+# Music Box system architecture (edit this file, then: d2 architecture.d2 ../docs/system-architecture.svg)
+direction: right
+
+mcu: "AT32UC3B0512 · AVR32 UC3B · 48 MHz\n512 KB Flash · 96 KB SRAM" {
+  direction: right
+  style.fill: "#eef4ff"
+  style.stroke: "#4f83cc"
+  style.stroke-dash: 4
+
+  player: "Player\nscore timing / NoteOn" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
+  synth: "Wavetable Synth\nSynthAsmFrame · 24 voices\nvoice-outer" {
+    style.fill: "#fff1cc"; style.stroke: "#d99a00"; style.stroke-width: 3
+  }
+  mix: "Mix / Gain\nnormalise ×48/256 · saturate\nDAC = raw × volume/1024" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
+  ssc: "SSC I2S + PDCA\n32 kHz 16-bit stereo\ndouble buffer (8 ms)" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
+
+  data: "Flash tables" {
+    direction: down
+    style.fill: "#f8fafc"; style.stroke: "#94a3b8"
+    wave: "WaveTable\n90242 × int16" { style.fill: "#e2e8f0"; style.stroke: "#94a3b8" }
+    env: "EnvelopeTable\n256 × uint8" { style.fill: "#e2e8f0"; style.stroke: "#94a3b8" }
+  }
+
+  raw: "RawOutBuffer\npre-volume mix L=R" { style.fill: "#efe9fd"; style.stroke: "#7a5bd0" }
+  usb: "USB composite\nCDC + MIDI + UAC1 mic" { style.fill: "#efe9fd"; style.stroke: "#7a5bd0" }
+  pot: "ADC pot → IIR\nvolume 0..1023" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
+  led: "PWM → LED VU\nraw peak" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
+
+  player -> synth: "NoteOn / tick"
+  data.wave -> synth
+  data.env -> synth
+  synth -> mix: "raw mix"
+  synth -> raw: "raw"
+  mix -> ssc: "I2S frames"
+  pot -> mix: "volume"
+  raw -> usb: "raw → mic"
+  raw -> led: "peak"
+}
+
+amp: "MAX98357A\nI2S amp + speaker" { style.fill: "#fdeaea"; style.stroke: "#d9534f" }
+pc: "PC host\nserial · MIDI · record" { style.fill: "#f1f5f9"; style.stroke: "#94a3b8" }
+
+mcu.ssc -> amp: "I2S 32k"
+mcu.usb -> pc: "USB"

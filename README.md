@@ -10,7 +10,8 @@
 
 ![系统框图](docs/system-architecture.svg)
 
-> 框图源文件：`docs/system-architecture.svg`（可直接编辑）。数据流概要：
+> 框图源文件：`docs/architecture.d2`（D2 图即代码），重新生成：
+> `d2 docs/architecture.d2 docs/system-architecture.svg`。数据流概要：
 >
 > `Player`（曲谱/时序）→ `SynthAsmFrame`（24 声部波表合成，读 Flash 中的 `WaveTable`/`EnvelopeTable`）
 > → 一路写 `RawOutBuffer`（预音量混音，L=R）→ USB 麦克风 / LED VU；
