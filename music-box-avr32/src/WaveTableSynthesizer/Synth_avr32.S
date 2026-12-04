@@ -47,123 +47,135 @@
 .equ pLastSoundUnit,pMixOut+4
 .equ pVolume,pLastSoundUnit+4
 
+// Frames held by the int32 mix accumulator. Must be >= frameSize/2; the only
+// caller passes AUDIO_BLOCK_HW = 512 halfwords -> 256 frames.
+.equ SYNTH_ACCUM_FRAMES,256
+
 #define PA_GPIO_TGL_REG (0xffff1000+0x4C)
 
 .section .text
+// void SynthAsmFrame(Synthesizer* synth, int16_t* framePtr, uint32_t frameSize)
+//   r12 = synth, r11 = framePtr, r10 = frameSize (halfwords = 2 * frames)
+//
+// Voice-outer scheduling: each voice's per-note constants (wavetable address,
+// length, increment, envelope level) are read once per block instead of once
+// per sample. Each voice walks every frame accumulating envelope*sample into an
+// int32 buffer; a final pass applies normalization, pre-gain, saturation, the
+// volume knob and writes the raw (RawOutBuffer) and scaled (framePtr) outputs.
 SynthAsmFrame:
-#define pSoundUnit r8
-#define loopIndex r9
+pushm	r0-r11,lr
 
-#define framePtr r11
-#define frameSize r10
-#define USE_Interpolation
+lsr	r10,1				// r10 = frames
 
-pushm	r0-r3,r4-r7,lr
-#define mixOut r3
-lda.w	r0, RawOutBuffer	// r0 = raw (pre-volume) capture pointer
-frameLoopSynth:
-mov loopIndex, POLY_NUM
-mov mixOut, 0
-mov pSoundUnit,r12
-loopSynth:
-    ld.w r4,pSoundUnit[pEnvelopeLevel]
-	cp.w r4,0
-    breq loopSynthEnd
-    ld.w r5,pSoundUnit[pWaveTableAddress]
-    ld.w r6,pSoundUnit[pWavetablePos]
-    lsr  r6,8 //wavetablePos /= 256
-    lsl  r6,1 //wavetablePos *= 2
-    add r6,r5  // Load signed 16bit sample to t6
-    #ifdef USE_Interpolation
-	mov r7,2
-    add r7,r6    // Load 2nd signed 16bit sampleaddr
-    #endif
-    ld.sh r6,r6
-    #ifdef USE_Interpolation 
-    ld.sh r7,r7
-    sub r7,r6
-    ld.ub r5,pSoundUnit[pWavetablePos+3] //AVR32 is big endian
-    mul r7,r5
-    asr r7,8
-    add r6,r7
-    #endif
-    st.w pSoundUnit[pSampleVal],r6
- 
-    mac mixOut,r4,r6
-    //sw t4,pVal(pSoundUnit)
-   
-    ld.w r6,pSoundUnit[pWavetablePos]
-    ld.w r5,pSoundUnit[pIncrement]
-    add r6,r5
-    ld.w r5,pSoundUnit[pWaveTableLen]
-    lsl  r5,8 //pWaveTableLen*=256    
-	cp.w r5,r6
-    brhi wavePosUpdateEnd  //brhi: ">" skip wrap only when len<<8 > newPos
-    ld.w r5,pSoundUnit[pWaveTableLoopLen]
-    lsl r5,8 //waveTableLoopLen*=256
-    sub r6,r5
-    wavePosUpdateEnd:
-    st.w pSoundUnit[pWavetablePos],r6
-loopSynthEnd:
+// Spill the output frame pointer: the voice loop needs every scratch register.
+lda.w	r0,SynthFramePtr
+st.w	r0[0],r11
 
-sub loopIndex,1 // set n = n-1
-sub pSoundUnit,-SoundUnitSize
-cp.w loopIndex,0
-brne loopSynth
+// Zero the int32 frame accumulator.
+lda.w	r0,SynthAccum
+mov	r1,0
+mov	r2,r10
+synthZeroLoop:
+st.w	r0++,r1
+sub	r2,1
+brne	synthZeroLoop
 
-asr mixOut,8 // envelope normalize: raw ~= sum of per-voice samples
+// ---- Voice-outer loop -------------------------------------------------------
+mov	r6,r12				// r6 = SoundUnit* (walks the list)
+synthVoiceLoop:
+ld.w	r5,r6[pEnvelopeLevel]		// envelope level (constant within the block)
+cp.w	r5,0
+breq	synthVoiceNext
 
-// Fixed pre-gain to reserve headroom for polyphony (prevents hard clipping).
-mov r5,48
-mul mixOut,r5
-asr mixOut,8
+ld.w	r1,r6[pWavetablePos]		// r1 = wavetablePos (24.8 fixed point)
+ld.w	r2,r6[pIncrement]		// r2 = increment
+ld.w	r3,r6[pWaveTableAddress]	// r3 = waveTableAddress (read per voice)
+ld.w	r4,r6[pWaveTableLen]
+lsl	r4,8				// r4 = waveTableLen<<8 (loop boundary)
+lda.w	r0,SynthAccum			// r0 = accumulator cursor
+mov	r7,r10				// r7 = frame counter
+synthFrameLoop:
+    mov	r8,r1
+    lsr	r8,8
+    lsl	r8,1
+    add	r8,r3			// r8 = &WaveTable[pos>>8]
+    ld.sh r9,r8[2]		// next sample
+    ld.sh r8,r8			// current sample
+    sub	r9,r8			// delta = next - current
+    bfextu r11,r1,0,8		// fraction (big endian: low byte of pos)
+    mul	r9,r11			// delta * fraction
+    asr	r9,8
+    add	r8,r9			// interpolated sample
+    ld.w r9,r0[0]
+    mac	r9,r5,r8		// acc[frame] += envelope * sample
+    st.w r0[0],r9
+    sub	r0,-4
+    add	r1,r2			// wavetablePos += increment
+    cp.w	r1,r4
+    brlo	synthNoWrap
+    ld.w r9,r6[pWaveTableLoopLen]
+    lsl	r9,8
+    sub	r1,r9			// wrapped: pos -= loopLen<<8
+synthNoWrap:
+    sub	r7,1
+    brne	synthFrameLoop
 
-mov pSoundUnit,r12
+st.w	r6[pWavetablePos],r1		// commit the advanced position
 
-// Clamp the raw (pre-volume) mix to int16.
-mov r5,-32768
-cp.w mixOut,r5
-brge rawLowerOk
-mov mixOut,r5
-rawLowerOk:
-mov r5,32767
-cp.w mixOut,r5
-brle rawSatEnd
-mov mixOut,r5
-rawSatEnd:
+synthVoiceNext:
+sub	r6,-SoundUnitSize
+mov	r8,r6
+sub	r8,r12
+cp.w	r8,SoundUnitSize*POLY_NUM
+brne	synthVoiceLoop
 
-// Raw (pre-volume) mix -> struct.mixOut (LED/VU) and the raw capture buffer.
-// Written stereo-interleaved (L=R) because udi_audio_capture_write() reads
-// frames[n*2] / frames[n*2+1] expecting interleaved stereo.
-st.w pSoundUnit[pMixOut],mixOut
-st.h r0++,mixOut
-st.h r0++,mixOut
+// ---- Final mix: normalize, pre-gain, clamp, write both outputs --------------
+lda.w	r0,SynthAccum
+lda.w	r3,RawOutBuffer
+lda.w	r9,SynthFramePtr
+ld.w	r11,r9[0]			// output frame pointer (DAC)
+ld.uh	r5,r12[pVolume]			// volume knob (constant within the block)
+mov	r7,r10				// frame counter
+synthMixLoop:
+    ld.w r1,r0[0]
+    sub	r0,-4
+    asr	r1,8			// normalize by envelope full-scale
+    mov	r2,48
+    mul	r1,r2
+    asr	r1,8			// fixed pre-gain
+    mov	r2,-32768			// clamp raw (pre-volume) mix to int16
+    cp.w r1,r2
+    brge synthRawLoOk
+    mov	r1,r2
+synthRawLoOk:
+    mov	r2,32767
+    cp.w r1,r2
+    brle synthRawHiOk
+    mov	r1,r2
+synthRawHiOk:
+    st.h r3++,r1			// raw L=R (USB mic / VU feed)
+    st.h r3++,r1
+    mov	r4,r1			// remember last raw mix for struct.mixOut
+    mul	r1,r5
+    asr	r1,10			// apply volume knob
+    mov	r2,-32768			// clamp scaled output to int16
+    cp.w r1,r2
+    brge synthOutLoOk
+    mov	r1,r2
+synthOutLoOk:
+    mov	r2,32767
+    cp.w r1,r2
+    brle synthOutHiOk
+    mov	r1,r2
+synthOutHiOk:
+    st.h r11++,r1			// scaled L=R (I2S/DAC)
+    st.h r11++,r1
+    sub	r7,1
+    brne	synthMixLoop
 
-// Apply the volume knob: this scaled value is the I2S/DAC output only.
-ld.uh r6,pSoundUnit[pVolume]
-mul mixOut,r6
-asr mixOut,10
+st.w	r12[pMixOut],r4
 
-// Clamp the scaled output to int16 (defensive).
-mov r5,-32768
-cp.w mixOut,r5
-brge outLowerOk
-mov mixOut,r5
-outLowerOk:
-mov r5,32767
-cp.w mixOut,r5
-brle outSatEnd
-mov mixOut,r5
-outSatEnd:
-
-st.h framePtr++,mixOut
-st.h framePtr++,mixOut
-
-frameLoopSynthEnd:
-sub frameSize,2 // set n = n-2
-cp.w frameSize,0
-brne frameLoopSynth
-ldm	sp++,r4-r7,r0-r3,pc
+ldm	sp++,r0-r11,pc
 
 
 
@@ -208,6 +220,7 @@ sub pSoundUnitGenEnv,-SoundUnitSize
 cp.w loopIndexGenEnv,0
 brne loopGenDecayEnvlope
 ldm	sp++,r4-r7,pc
+
 
 
 NoteOnAsm:
@@ -282,4 +295,14 @@ updateLastSoundUnitEnd:
 st.w pSynth[pLastSoundUnit],r5
 
 ldm	sp++,r4-r7,pc
+
+
+.section .bss
+.balign 4
+SynthAccum:
+    .space SYNTH_ACCUM_FRAMES*4
+.balign 4
+SynthFramePtr:
+    .space 4
+
 .end

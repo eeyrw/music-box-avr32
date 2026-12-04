@@ -9,6 +9,12 @@
 #include "app_audio.h"
 #include "app_led.h"
 
+/* Synth_avr32.S SynthAsmFrame accumulates into a fixed int32 frame buffer of
+ * 256 entries; keep the half-block frame count within that. */
+#if (AUDIO_BLOCK_HW / 2) > 256
+#error "AUDIO_BLOCK_HW/2 exceeds SynthAccum capacity in Synth_avr32.S"
+#endif
+
 /* DAC output: two interleaved-stereo half blocks the PDCA alternates between. */
 static int16_t g_dac_buffer[AUDIO_BLOCK_HW * 2];
 
