@@ -9,6 +9,9 @@
 - 新增 `python -m pymcuprog.avr32debug`：halt/run/step、寄存器/系统寄存器、内存、6 个 PC 断点、2 个数据断点（含地址+值）、continue、user page/fuses。
 - 协议要点：AVR32GENERIC、SAB `0x5`（flash `0x80000000`）、BLOCK 小端字↔大端目标内存、FLASHC FCMD `CPB/EP/WP/EUP/WUP`、OCD DC/DS/BWC/BWA/BWD/DINST。
 - 审计：24/24 自动化检查通过；完整固件烧写 + atprogram 独立 verify OK；Monitor Mode 跨会话恢复、值数据断点、GPF31 写/擦均实测通过。
+- 新增实验性 GDB server（`python -m pymcuprog.gdbserver`）：Atmel `avr32-gdb` / 开源 `avr32-elf-gdb` 的 `target remote`、寄存器、内存读写、硬件断点/观察点、单步、Ctrl-C、detach；PC 映射 `RAR_DBG`，仅 RAM 可写。
+- 按 EDBG 官方协议 DS50002630A 核对并修正：查询 `AVR32_USB_MAX_READ/WRITE`（`2^value`）决定 BLOCK 分块；CMSIS-DAP 分片改为向上取整并限制 1..15 包；补全 AVR32 failure code；`avr32debug info` 打印 USB 上限和 `AVR32_QUERY_COMMAND_VERSIONS`。
+- 实机核对：工具报告 USB block 上限 1024；4 KiB 读/写按 4×1 KiB 分块通过（GDB server 约 80/58 ms）；`15:01` 确认 READ v1；`tools/jtagice3_reset.py` 可用 `END_SESSION(Reset=1)` 软件复位并重新枚举。
 - 文档：新增 [`AVR32_FLASH_DEBUG.md`](AVR32_FLASH_DEBUG.md)，并归档 `AVR32UC_TRM_32002F.pdf`。
 
 ## 合成器（Synth_avr32.S）

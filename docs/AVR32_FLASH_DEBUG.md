@@ -7,7 +7,7 @@
 | 工具 | 用途 | 设备名 | 状态 |
 |---|---|---|---|
 | `atprogram`（Atmel Studio 7） | 官方烧写/校验/复位 | `AT32UC3B0512` | 已验证，作为对照基准 |
-| `pymcuprog` fork | 烧写、擦除、校验、user page、在线调试 | `at32uc3b0512` | 已实现并实机验证 |
+| `pymcuprog` fork | 烧写、擦除、校验、user page、在线调试、GDB server | `at32uc3b0512` | 已实现并实机验证 |
 
 两个工具**不能同时**访问同一个 JTAGICE3；执行前确保另一个工具已退出。
 
@@ -170,40 +170,48 @@ User page 写入会**擦除并重写整个 512 字节页**；使用 `-o` 做部�
 
 ```text
 avr32> halt
-Halted. PC=0x80007292
+Halted. PC=0x800080C6
 DS=0x05000020 DBS=1 HWB=0 SWB=0 SSS=0 BP=0x00
 
 avr32> regs
 r0  = 0xFF0000FF
 ...
-r13 = 0x00006FF0 (SP)
+r13 = 0x00009444 (SP)
 r14 = 0xDEADBEEF (LR)
-r15 = 0x80007292 (PC)
+r15 = 0x800080C6 (PC)
 
-avr32> bp set 0x800072c0
-bp0 = 0x800072C0
+avr32> bp set 0x800080f4
+bp0 = 0x800080F4
 
 avr32> continue 3
-Breakpoint hit: PC=0x800072C0
+Breakpoint hit: PC=0x800080F4
 DS=0x01000124 DBS=1 HWB=1 SWB=0 SSS=0 BP=0x01
 
 avr32> step
-PC=0x800072C2
+PC=0x800080F8
 
 avr32> bp clear all
 avr32> run
 ```
 
-数据断点示例（监视 `xTickCount` 的写访问）：
+数据断点示例（监视当前构建 `xTickCount` 的写访问）：
 
 ```text
 avr32> halt
-avr32> dbp set 0x2628 none 0 write
-dbp0 = 0x00002628 value=any access=write
+avr32> dbp set 0x38ec none 0 write
+dbp0 = 0x000038EC value=any access=write
 avr32> continue 3
-Breakpoint hit: PC=0x800072D6
+Breakpoint hit: PC=0x8000810A
 DS=0x01004024 DBS=1 HWB=1 SWB=0 SSS=0 BP=0x40
 ```
+
+> **地址随构建变化**：上面的地址来自当前 `build_cmake/music-box-avr32.elf`（`xTaskIncrementTick=0x800080F4`、`xTickCount=0x38EC`），固件重新编译后会变。请使用与板上 hex 同一次构建的 ELF 查询符号：
+>
+> ```powershell
+> avr32-nm -n build_cmake/music-box-avr32.elf | findstr xTaskIncrementTick xTickCount
+> ```
+>
+> GDB 可以直接用符号名（`break xTaskIncrementTick`），不需要手写地址。
 
 ### 4.4 常用系统寄存器
 
@@ -217,13 +225,65 @@ DS=0x01004024 DBS=1 HWB=1 SWB=0 SSS=0 BP=0x40
 
 异常现场的权威地址是 `RAR_EX`（sysreg 72），状态是 `RSR_EX`（sysreg 40）。
 
+### 4.5 GDB server（实验性）
+
+`pymcuprog/gdbserver.py` 把 AVR32 后端实现成标准 GDB Remote Serial Protocol（RSP）server。Atmel 并没有独立的 `avr32-gdbserver.exe`（它的 server 在 Atmel Studio 的 DLL 里），所以这个脚本可以直接配合 Atmel `avr32-gdb` 或 Linux 上开源的 `avr32-elf-gdb`。
+
+启动（默认 `127.0.0.1:3333`，`--once` 只服务一个连接后退出）：
+
+```powershell
+$env:PYTHONPATH = "C:\Users\yuan\Desktop\music-box-avr32\pyedbglib-fork;C:\Users\yuan\Desktop\music-box-avr32\pymcuprog-fork"
+& $py -m pymcuprog.gdbserver -t jtagice3 -d at32uc3b0512 --port 3333 -v
+& $py -m pymcuprog.gdbserver -t jtagice3 -d at32uc3b0512 --port 3333 --once
+```
+
+GDB 端（ELF 必须与板上 hex 同一次构建）：
+
+```gdb
+file build_cmake/music-box-avr32.elf
+set architecture avr32:uc
+target remote 127.0.0.1:3333
+
+info registers
+x/8wx 0x80000000
+break main
+break xTaskIncrementTick
+continue
+stepi
+watch xTickCount
+set $pc = (unsigned int)xTaskIncrementTick
+detach
+```
+
+支持：
+
+- `g/G`、`p/P`：r0–r12、sp、lr、pc（16×4，big-endian）。PC 对应调试返回地址 `RAR_DBG`，写 PC 时同时更新 `RAR_DBG`。
+- `m/M/X`：flash、RAM、user page 读；**只有 RAM 可写**。GDB `load` 不会编程 flash，烧写请继续用 `pymcuprog write`。
+- `Z0/Z1` 映射到 6 个 PC 硬件断点；`Z2/Z3/Z4` 映射到 2 个数据断点（写/读/访问）。
+- `c/s/vCont`、Ctrl-C（回 `S02`）、`?`、`qSupported`、`qOffsets`、`qC`、`Hg/Hc`、`D`、`k`、`vCont?`。
+- 单线程（`qfThreadInfo` 返回 1 个线程）；`detach` 后 server 按 `--once` 退出。
+- 不广告 `qXfer:memory-map`/`qXfer:features`：常用 Atmel `avr32-gdb` 编译时关闭了 XML，内置 16 寄存器布局已经够用。
+
+限制：
+
+- 没有软件断点；6 个硬件 PC 断点用尽后 `Z0` 返回错误。没有 RTOS/线程感知、semihosting、trace/Nexus。
+- 同一时间只允许一个 GDB 连接，且不能与 `atprogram`/`pymcuprog` 同时占用 JTAGICE3。
+- `detach`/`k`/`--once` 结束时会复位目标。
+- 目标地址/符号必须来自与已烧写 hex 匹配的 ELF；固件重编后地址会变。
+
+Linux：
+
+- 安装 `libhidapi-hidraw0`、`libusb-1.0-0`，在 Linux venv 里 `pip install hidapi pyedbglib`，并加 udev 规则：
+  `SUBSYSTEM=="usb", ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="2140", MODE="0666"`。
+- 用 `embecosm/avr32-binutils-gdb` 的 `avr32-gdb-6.7` 分支构建的 `avr32-elf-gdb`；GDB 命令与上面相同。server 本身是纯 Python + hidapi，Windows 已实机验证，Linux 未实机验证。
+
 ## 5. 实现要点（供维护者参考）
 
 ### 5.1 AVR32GENERIC 协议
 
 - 命令处理器：`0x13`
-- `READ` 使用 **命令版本 1**（响应末尾带 status；版本 0 在本固件上读回不可靠）
-- `WRITE` 使用命令版本 0
+- `READ` 使用 **命令版本 1**（`AVR32_QUERY_COMMAND_VERSIONS` 实测为 `15:01`；官方表 6-13 写版本 0 是文档滞后）
+- `WRITE` 使用命令版本 0；READ/WRITE 的 `Bytes` 字段都是 **4 字节**（官方表 6-13/6-14）
 - SAB 地址空间：
   - `0x1`：OCD 寄存器（地址 = `0x1_00000000 + reg_index * 4`）
   - `0x5`：HSB 存储空间（Flash `0x80000000`、SRAM `0x00000000`、User page `0x80800000`、FLASHC `0xFFFE1400`）
@@ -231,7 +291,7 @@ DS=0x01004024 DBS=1 HWB=1 SWB=0 SSS=0 BP=0x40
   - `0x83` BLOCK：按 32 位块访问 SAB；**协议传输的是 32 位小端字**，而目标内存/ELF/hex 是**大端**，所以每 4 字节需要反转
   - `0x91` SYSREG：系统寄存器，little-endian
   - `0x92` REGFILE：完整寄存器文件（64 字节，r0..r15；r13=SP、r14=LR、r15=PC）
-  - `0x94` FUSES：本固件的 fuse 写入路径；读取使用 FLASHC 的 FGPFRHI/LO 寄存器更可靠
+  - `0x94` FUSES：DS50002630A 的 memtype 表没有列出，但本工具的 `QUERY_WRITE_METYPES` 确实返回它（写支持）；当前 provider 未使用
 
 > 字节序提示：`read_memory()` 返回的是**目标内存顺序**（AVR32 大端）。把 4 字节解释成 32 位整数时用 `int.from_bytes(data, 'big')`；寄存器、系统寄存器、OCD 寄存器则按 little-endian 解释。
 
@@ -333,6 +393,29 @@ Monitor Mode 说明：若 `DC.MM=1`，CPU 会进入 Monitor Mode 而不是 OCD M
 - FLASHC 寄存器使用 `0xFFFE1400 + offset`。
 - OCD 寄存器使用 SAB 空间 `0x1`。
 
+### 5.5 与 EDBG 官方协议（DS50002630A）核对
+
+官方文档：`docs/edbg.pdf`（EDBG-based Tools Protocols，DS50002630A，2017）。
+JTAGICE3 的 USB PID 是 `0x2140`，FW 3.x 起才实现本文协议；本项目使用 `HANDLER_AVR32_GENERIC = 0x13`。
+
+| 项目 | 官方协议 | 当前实现 |
+|---|---|---|
+| 会话 | `CMD_HOUSEKEEPING_START_SESSION` 必须在 Activate Physical 前调用 | `Backend.connect_to_tool()` 调用 housekeeping `start_session()`；`Programmer.start()` 再 activate physical |
+| 结束/复位 | `CMD_HOUSEKEEPING_END_SESSION` 的 `Reset=1` 复位工具并让 USB 重新枚举 | `Backend.reboot_tool()` 使用 `Reset=1`；`disconnect_from_tool()` 使用 `Reset=0` |
+| HID 封装 | AVR_CMD/RSP 按 `REPORT_SIZE` 分片；4 字节头；FragmentInfo 的 total 是 4-bit（1..15） | `AvrCommand` 使用 `ep_size - 4`；修复了整倍数时多发一个空包的问题；超过 15 包直接拒绝 |
+| 块上限 | `AVR32_USB_MAX_READ/WRITE` 的值为 `2^value` | `setup_prog_session()` 查询这两个参数，BLOCK 读写按它分块，上限 1 KiB |
+| READ/WRITE | 表 6-13/6-14 写命令版本 0；`Bytes` 4 字节；DATA v1 带 status | 查询实测 `15:01`（READ v1），WRITE v0；`Bytes` 用 4 字节 |
+| 内存类型 | BLOCK `n*4`、SYSREG 4B、REGFILE 64B、SAB 4B；INTERNAL_FLASH/USER_PAGE 只写、整页 | 一致；读 memtype 列表只有 `80..85,91,92`，写列表含 `90,91,92,93,94`；内置 FLASH/USER_PAGE 在本板返回 `ILLEGAL_STATE`，改用 FLASHC 手动页编程 |
+| 地址/字节序 | AVR32GENERIC 小端；UC3 目标内存大端；SAB 地址 5 字节 | `_pack_sab()` 小端 5 字节；BLOCK 每 32 位字反转 |
+| 时钟/复位域 | JTAG clock 单位 kHz；UC3A/B reset domains 通常 5 | 一致（Hz 换算成 kHz，默认 5） |
+
+说明：
+
+- **READ 版本**：`AVR32_QUERY_COMMAND_VERSIONS` 实测 pairs 为 `00:00 ... 15:01 ...`，即工具明确支持 READ 命令版本 1；官方表 6-13 的 Version 0 是文档滞后。`avr32debug info` 会打印这份原始版本表。
+- **`0x94 FUSES`** 不在 DS50002630A 的 memtype 表中，但工具 `QUERY_WRITE_METYPES` 返回它；当前 provider 未使用。fuse 读写走 FLASHC 的 FGPFRHI/LO、WGPB/EGPB/PGPFB/EAGPF。
+- **4 KiB 单次 BLOCK 传输**：实测工具报告 `AVR32_USB_MAX_READ/WRITE = 1024`（2^10），所以 4 KiB 必须拆成 4 次；provider 读写约 58/56 ms，经 GDB server 4 KiB 读/写约 80/58 ms，不再卡死。当前上限取 `min(2^value, 1 KiB)`。
+- HID 写端点仍可用时，可用 `END_SESSION(Reset=1)` 让工具重新枚举；仓库提供了 `tools/jtagice3_reset.py`（已实测有效）。写端点已 stall（`hid.write` 返回 -1）时，软件命令发不进去，只能做 USB 级别的重新枚举。
+
 ## 6. 与 atprogram 的差异 / 对照
 
 | 项目 | atprogram | pymcuprog fork |
@@ -343,8 +426,8 @@ Monitor Mode 说明：若 `DC.MM=1`，CPU 会进入 Monitor Mode 而不是 OCD M
 | hex 烧写 | `program -f file.hex` | `write -f file.hex --verify` |
 | 校验 | `verify -f file.elf` | `verify -f file.hex` |
 | user page | `-us` / `-up` | `-m user_page` |
-| 在线调试 | 无 CLI GDB；依赖 TCF/IDE | `python -m pymcuprog.avr32debug` |
-| 断点 | IDE | 6 个 PC + 2 个数据硬件断点 |
+| 在线调试 | 无 CLI GDB；依赖 TCF/IDE | `python -m pymcuprog.avr32debug`；实验性 GDB server（4.5） |
+| 断点 | IDE | 6 个 PC + 2 个数据硬件断点；GDB `Z0-Z4` 映射到同样的硬件断点 |
 
 ## 7. 已验证项目
 
@@ -355,8 +438,8 @@ Monitor Mode 说明：若 `DC.MM=1`，CPU 会进入 Monitor Mode 而不是 OCD M
 - `atprogram verify` 独立校验全部段 OK
 - `reset` OK
 - user page：完整写入/读回/擦除；部分写入（`-o 16`）与覆盖重写；恢复为全 `FF`
-- 硬件 PC 断点：`xTaskIncrementTick`（`0x800072C0`）命中，`DS=0x01000124`，`BP[0]=1`
-- 数据断点（地址）：`xTickCount`（`0x00002628`）写命中，`DS=0x01004024`，`BP[6]=1`
+- 硬件 PC 断点：`xTaskIncrementTick`（当前构建 `0x800080F4`）命中，`DS=0x01000124`，`BP[0]=1`
+- 数据断点（地址）：`xTickCount`（当前构建 `0x000038EC`）写命中，`DS=0x01004024`，`BP[6]=1`
 - 数据断点（地址+值）：以 `xTickCount` 下一拍的值设置 BWD，命中 `BP[6]=1`
 - 单步、寄存器读写（r0 写/恢复）、系统寄存器读写（RAR_DBG/SR）
 - 二进制 flash 页写入/校验（`-m flash -o 0x7FE00 -f pattern512.bin`）
@@ -366,6 +449,11 @@ Monitor Mode 说明：若 `DC.MM=1`，CPU 会进入 Monitor Mode 而不是 OCD M
 - Fuse：GPF31 编程（1→0）、擦除（0→1）、erase-all 后全 `FF`
 - 错误路径：`erase -m flash`、超长 user page 写入、越界读均返回退出码 1 和明确错误信息
 - 自动化审计：**24/24 通过**（重复 halt/run、PC/数据断点、单步、寄存器、user page、flash 重写、段擦除、Monitor Mode 恢复、fuse 读）
+- GDB server（Atmel `avr32-gdb` 6.7.1，Windows）：`target remote`、`info registers`、`x`、`break/continue`、`stepi`、`watch`、`set {int}`（RAM）、`set $r0`、`set $pc`、`detach`、Ctrl-C 全部通过
+- EDBG 协议核对：`docs/edbg.pdf` 的 Housekeeping、CMSIS-DAP 分片、AVR32GENERIC 命令/响应、memtype 表逐项对照；单元测试覆盖 `AVR32_USB_MAX_READ/WRITE` 分块和 1..15 分片边界
+- 工具报告 `AVR32_USB_MAX_READ/WRITE = 1024`；4 KiB BLOCK 读/写按 4 次 1 KiB 分块，provider 约 58/56 ms，GDB server 4 KiB 读/写约 80/58 ms，校验通过
+- `AVR32_QUERY_COMMAND_VERSIONS` 实测 `15:01`（READ v1，其余 v0）；`QUERY_WRITE_METYPES` 包含 `0x94`
+- `tools/jtagice3_reset.py` 实测：`END_SESSION(Reset=1)` 后 JTAGICE3 自动重新枚举，product string 恢复，无需插拔
 
 ## 8. 限制与注意事项
 
@@ -374,9 +462,11 @@ Monitor Mode 说明：若 `DC.MM=1`，CPU 会进入 Monitor Mode 而不是 OCD M
 - `AVR32_CMD_ERASE_SECTION` 在本板固件上不可用；`erase_section` 使用逐页 `EP`。
 - `mem write` 是 BLOCK 内存写（RAM/SRAM），**不是** flash 编程；烧写 flash 请使用 `pymcuprog write -f *.hex`。
 - `mem read`/`mem write` 的字节是**目标内存顺序**（AVR32 大端）；把 4 字节解释成整数请用 big-endian。
+- BLOCK 单次请求按工具报告的 `2^AVR32_USB_MAX_READ/WRITE` 分块（上限 1 KiB）；不要绕过 provider 直接发 4 KiB READ，否则可能卡死 HID endpoint。
+- HID endpoint 被卡住后，`hid.write` 会失败，HID 命令（包括 housekeeping 复位）发不进去；此时只能做 USB 级别的重新枚举。见 5.5。
 - Software breakpoint / instruction replacement 未实现；CLI 使用硬件断点。
-- 没有 ELF 符号加载：断点/地址需要手动输入（可用 `avr32-nm` 查符号）。
-- 没有 GDB server、trace/Nexus/AUX 功能。
+- CLI 不加载 ELF 符号；GDB server 由 GDB 自己加载 ELF。CLI 的断点/地址需手动输入（可用 `avr32-nm` 查符号）。
+- 已提供实验性 GDB server（见 4.5）；trace/Nexus/AUX、RTOS/线程感知未实现。
 - 调试建议 1 MHz JTAG。若进入调试失败且 `DS=0x04000000`（DBA=1、DBS=0），通常是 `DC.MM=1`；`halt` 会自动走复位 + `DC=0x3000` 恢复。若仍失败，执行一次 `atprogram ... reset` 或重新上电。
 - `atprogram` 与 pymcuprog 不要同时占用 JTAGICE3。
 
