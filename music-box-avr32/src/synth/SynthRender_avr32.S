@@ -71,26 +71,26 @@
 .macro SAMPLE_BODY filt, wrap
     bfextu r4, r0, 16, 16
     lsl   r4, 1
-    ld.w  r5, r10[pWaveTableAddress]
-    add   r4, r4, r5
+    add   r4, r4, r14        /* r14 = pWaveTableAddress (hoisted once per voice) */
     ld.sh r6, r4[2]          /* s1 = pcm[index+1] */
     ld.sh r4, r4             /* s0 = pcm[index]   */
     sub   r6, r6, r4         /* diff = s1 - s0    */
     bfextu r5, r0, 1, 15     /* frac15            */
     mul   r6, r6, r5
-    add   r0, r0, r1         /* pos += inc        */
+    add   r0, r0, r1         /* pos += inc (fills mul latency) */
+  .if \filt
+    ld.sh r5, r10[pFilterB0] /* coeff load (fills mul latency) */
+  .endif
+    ld.w  r7, r11[0]         /* outBuf load (fills mul latency) */
     asr   r6, 15
     add   r4, r4, r6         /* x = s0 + interp   */
   .if \filt
-    ld.sh r5, r10[pFilterB0]
     sub   r6, r4, r3         /* x - z             */
     mul   r6, r6, r5
-    ld.w  r7, r11[0]
     asr   r6, 15
     add   r3, r3, r6         /* z += t            */
     mul   r6, r3, r2         /* filtered * env    */
   .else
-    ld.w  r7, r11[0]
     mul   r6, r4, r2         /* filtered * env    */
   .endif
     sub   r6, r6, -0x4000    /* += 0x4000 rounding, one instruction */
@@ -169,6 +169,7 @@ SynthAsm:
     mov   r11, r12
     mov   r5, pOutBuf
     add   r11, r11, r5             /* outBuf cursor */
+    ld.w  r14, r10[pWaveTableAddress]  /* hoist: constant for this voice */
 
     /* Fast path only if pos < len and 8*inc < len-pos (no 32-bit overflow). */
     ld.w  r5, r10[pWaveTableLen]

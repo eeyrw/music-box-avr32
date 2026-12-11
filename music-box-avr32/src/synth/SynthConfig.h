@@ -41,7 +41,7 @@
  * renderer sustains somewhat more.
  * See docs/WAVETABLE_BANK_V6_AUDIT.md. */
 #ifndef POLY_NUM
-#define POLY_NUM 28
+#define POLY_NUM 24
 #endif
 
 #endif

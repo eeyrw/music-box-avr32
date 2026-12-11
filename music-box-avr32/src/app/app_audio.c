@@ -282,9 +282,15 @@ void audio_task(void *pv)
 			comp = s_synth_prev[j] >> 1; /* bypass, fixed -6 dB headroom */
 			#endif
 			ov = (int32_t)(((int64_t)comp * volume_q15) >> 15);
-			if (ov > 32767) ov = 32767;
-			else if (ov < -32768) ov = -32768;
-			rec = (int16_t)(comp > 32767 ? 32767 : (comp < -32768 ? -32768 : comp));
+			{
+				/* AVR32UC max/min: clamp each value in two instructions. */
+				int32_t t;
+				__asm__("max %0, %1, %2" : "=r"(t) : "r"(ov), "r"(-32768));
+				__asm__("min %0, %1, %2" : "=r"(ov) : "r"(t), "r"(32767));
+				__asm__("max %0, %1, %2" : "=r"(t) : "r"(comp), "r"(-32768));
+				__asm__("min %0, %1, %2" : "=r"(t) : "r"(t), "r"(32767));
+				rec = (int16_t)t;
+			}
 			RawOutBuffer[idx] = rec;
 			RawOutBuffer[idx + 1] = rec;
 			half[idx] = (int16_t)ov;
@@ -363,10 +369,13 @@ void audio_stats_take(audio_stats_t *out)
 	out->synth_max  = g_synth_max;
 	out->muted      = g_dac_mute;
 
-	g_work_sum = g_work_max = g_fill_count = 0;
-	g_int_sum  = g_int_max  = g_int_count  = 0;
-	g_underruns = 0;
-	g_dac_max_abs = 0; g_dac_clips = 0; g_max_voices = 0;
-	g_synth_sum = g_synth_max = g_synth_count = 0;
+	/* Reset the averaging/window counters, but KEEP the peak counters
+	 * (g_work_max / g_int_max / g_synth_max / g_max_voices / g_dac_max_abs /
+	 * g_dac_clips) as all-time maxima so a debugger can read the worst case
+	 * after a load test. */
+	g_work_sum = g_fill_count = 0;
+	g_int_sum  = g_int_count  = 0;
+	g_synth_sum = g_synth_count = 0;
+	g_underruns = 0;                 /* per-window underrun count */
 	portEXIT_CRITICAL();
 }
