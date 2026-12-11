@@ -206,6 +206,8 @@ bool SSCR_Init(SSCR_Player* p, const uint8_t* data, uint32_t totalSize)
         return false;
 
     p->version = data[4];
+    if (p->version != 3 && p->version != 0)
+        return false;                   /* only SSCR v3 is supported */
     p->flags   = data[5];
     p->tickPerSecond = data[6] | ((uint16_t)data[7] << 8);
 

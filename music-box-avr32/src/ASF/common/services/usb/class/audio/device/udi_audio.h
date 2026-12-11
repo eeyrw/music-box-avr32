@@ -3,9 +3,9 @@
  *
  * \brief USB Audio (UAC1 microphone capture) interface definitions.
  *
- * Asynchronous isochronous IN stream, no feedback endpoint. The device
- * decides the number of samples per 1 ms frame itself (32/33) to keep its
- * audio ring buffer balanced against the host SOF.
+ * Isochronous IN stream (bmAttributes 0x09, adaptive: locked to the 1 ms SOF),
+ * no feedback endpoint. A fractional read pointer resamples the ~32609 Hz
+ * synth clock to the host's 32000 Hz and every SOF carries exactly 32 samples.
  */
 
 #ifndef _UDI_AUDIO_H_
@@ -30,6 +30,21 @@ uint32_t udi_audio_capture_write(const int16_t *frames, uint32_t nb_frames);
 
 //! Space available in the capture ring (frames).
 uint32_t udi_audio_capture_free(void);
+
+//! Capture diagnostics: ring drops, underrun holds, frames armed, failed submits,
+//! current ring level, and how many times the host enabled the streaming alt.
+void udi_audio_capture_stats(uint32_t *drops, uint32_t *underruns,
+                             uint32_t *packets, uint32_t *ep_fail,
+                             uint32_t *level, uint32_t *enables);
+
+//! Number of SOF ticks seen since boot (compare with packets to see skips).
+uint32_t udi_audio_capture_sofs(void);
+
+//! Total samples accepted from the audio task (producer rate measurement).
+uint32_t udi_audio_capture_written(void);
+
+//! True while the host has the streaming alternate setting selected.
+bool udi_audio_streaming(void);
 
 #ifdef __cplusplus
 }

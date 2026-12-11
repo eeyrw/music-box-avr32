@@ -308,6 +308,9 @@ _int3_normal:
   movne   pc, r12 // If this was not a spurious interrupt (R12 != NULL), jump to the handler.
   rete            // If this was a spurious interrupt (R12 == NULL), return from event handler.
 
+/* Keep the vector table and handler stubs within the 0x200-byte EVBA page
+ * (currently ~0x1A8); re-check with avr32-nm after editing the stubs. */
+
 
 // Interrupt level constants (the demo's intc.h provided these; ASF here only
 // has the C enum AVR32_INTC_INTn).

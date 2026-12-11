@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate / verify the lookup tables hard-coded in WaveTableSynthesizer/SynthCore.c.
+"""Generate / verify the lookup tables hard-coded in synth/SynthCore.c.
 
 Every table in SynthCore.c is derived from a closed-form expression with no
 libm at run time. This script is the authoritative source for those numbers:
@@ -33,7 +33,7 @@ import re
 import sys
 
 C_PATH = os.path.join(os.path.dirname(__file__), "..",
-                      "WaveTableSynthesizer", "SynthTables.h")
+                      "synth", "SynthTables.h")
 
 
 def _rnd(x):

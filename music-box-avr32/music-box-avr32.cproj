@@ -199,6 +199,13 @@
             <Value>../src/ASF/avr32/boards/evk1101</Value>
             <Value>../src/ASF/avr32/boards</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -221,7 +228,6 @@
             <Value>../src/ASF/common/services/usb/class/audio/device</Value>
             <Value>../src/ASF/common/boards/user_board</Value>
             <Value>../src/ASF/avr32/drivers/pdca</Value>
-            <Value>../src/WaveTableSynthesizer</Value>
           </ListValues>
         </avr32gcc.compiler.directories.IncludePaths>
         <avr32gcc.compiler.optimization.level>Optimize for size (-Os)</avr32gcc.compiler.optimization.level>
@@ -254,6 +260,13 @@
             <Value>../src/ASF/avr32/boards/evk1101</Value>
             <Value>../src/ASF/avr32/boards</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -292,6 +305,13 @@
             <Value>../src/ASF/avr32/boards/evk1101</Value>
             <Value>../src/ASF/avr32/boards</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -314,7 +334,6 @@
             <Value>../src/ASF/common/services/usb/class/audio/device</Value>
             <Value>../src/ASF/common/boards/user_board</Value>
             <Value>../src/ASF/avr32/drivers/pdca</Value>
-            <Value>../src/WaveTableSynthesizer</Value>
           </ListValues>
         </avr32gcc.preprocessingassembler.general.IncludePaths>
       </Avr32Gcc>
@@ -345,6 +364,13 @@
             <Value>../src/ASF/avr32/drivers/flashc</Value>
             <Value>../src/ASF/avr32/drivers/ssc/i2s</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -367,7 +393,6 @@
             <Value>../src/ASF/common/services/usb/class/audio/device</Value>
             <Value>../src/ASF/common/boards/user_board</Value>
             <Value>../src/ASF/avr32/drivers/pdca</Value>
-            <Value>../src/WaveTableSynthesizer</Value>
           </ListValues>
         </avr32gcc.compiler.directories.IncludePaths>
         <avr32gcc.compiler.optimization.level>Optimize (-O1)</avr32gcc.compiler.optimization.level>
@@ -401,6 +426,13 @@
             <Value>../src/ASF/avr32/boards/evk1101</Value>
             <Value>../src/ASF/avr32/boards</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -440,6 +472,13 @@
             <Value>../src/ASF/avr32/boards/evk1101</Value>
             <Value>../src/ASF/avr32/boards</Value>
             <Value>../src</Value>
+            <Value>../src/app</Value>
+            <Value>../src/synth</Value>
+            <Value>../src/score</Value>
+            <Value>../src/storage</Value>
+            <Value>../src/FreeRTOS/include</Value>
+            <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
+            <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
             <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
@@ -509,40 +548,10 @@
     <Folder Include="src\ASF\common\utils\" />
     <Folder Include="src\ASF\common\utils\interrupt\" />
     <Folder Include="src\Config\" />
-    <Folder Include="src\WaveTableSynthesizer\" />
+    <Folder Include="src\synth\" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="src\ASF\avr32\drivers\adc\adc.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\EnvelopeTable.h">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\EnvelopeTable.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\Player.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\Player.h">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\score.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\SynthCore.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\SynthCore.h">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\Synth_avr32.S">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\WaveTable.c">
-      <SubType>compile</SubType>
-    </Compile>
-    <Compile Include="src\WaveTableSynthesizer\WaveTable.h">
       <SubType>compile</SubType>
     </Compile>
     <None Include="src\ASF\avr32\drivers\adc\adc.h">
@@ -792,24 +801,42 @@
     <None Include="src\Config\conf_board.h">
       <SubType>compile</SubType>
     </None>
-    <Compile Include="src\main.c">
+    <Compile Include="src\app\main.c">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\app_audio.c">
+    <Compile Include="src\app\app_audio.c">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\app_pot.c">
+    <Compile Include="src\app\app_pot.c">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\app_led.c">
+    <Compile Include="src\app\app_led.c">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\app_console.c">
+    <Compile Include="src\app\app_console.c">
       <SubType>compile</SubType>
     </Compile>
-    <Compile Include="src\app_midi.c">
+    <Compile Include="src\app\app_midi.c">
       <SubType>compile</SubType>
     </Compile>
+    <Compile Include="src\app\app_ui.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\synth\SynthCore.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\synth\SynthRender_avr32.S"><SubType>compile</SubType></Compile>
+    <Compile Include="src\synth\compressor.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\synth\audio_gain.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\synth\synth_bench.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\score\Player.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\score\sspl_data.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\storage\BankFlash.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\storage\bank_be.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\storage\spi_flash_internal.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\tasks.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\queue.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\list.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\heap_4.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\portable\GCC_AVR32_UC3\port.c"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\portable\GCC_AVR32_UC3\exception.S"><SubType>compile</SubType></Compile>
+    <Compile Include="src\FreeRTOS\compat\compat.c"><SubType>compile</SubType></Compile>
   </ItemGroup>
   <Import Project="$(AVRSTUDIO_EXE_PATH)\\Vs\\Compiler.targets" />
 </Project>

@@ -1,100 +1,71 @@
-# 架构说明（重构后）
+# 架构说明
 
-> 器件：AT32UC3B0512（512 KB Flash / 96 KB SRAM），8 MHz 晶振，CPU/PBA 48 MHz。
-> 本文描述**当前**的软件结构与数据流。相关专题见：
-> `CLOCK_RESEARCH.md`（时钟/I2S/USB 采样率）、`SSC_I2S_NOTES.md`（SSC/word-period/errata）、
-> `USB_AUDIO_MIDI_PC_RECORDING.md`（USB 复合设备）、`AUDIT_REPORT.md`（最初审计）。
+> 器件：AT32UC3B0512（512 KB Flash / 96 KB SRAM），8 MHz 晶振，CPU/PBA 48 MHz，FreeRTOS。
+> 本文描述**当前 v1**的结构。专题见 `CLOCK_RESEARCH.md`、`SSC_I2S_NOTES.md`、`USB_AUDIO_MIDI_PC_RECORDING.md`、`AVR32_FLASH_DEBUG.md`。
 
 ---
 
-## 1. 源文件结构（应用层）
-
-| 文件 | 职责 |
-|---|---|
-| `src/main.c` | 仅做初始化 + 主循环调度；持有 `Player` 实例 |
-| `src/app_audio.c/.h` | 音频引擎：SSC/PDCA 双缓冲、PDCA ISR、欠载恢复、每半块合成与 USB 供数、DAC 审计 |
-| `src/app_pot.c/.h` | 电位器 ADC 采样 + 一阶 IIR 平滑 |
-| `src/app_led.c/.h` | LED VU（PWM 亮度） |
-| `src/app_console.c/.h` | CDC 调试控制台（命令 + 统计上报） |
-| `src/app_midi.c/.h` | USB-MIDI 输入 → 合成器 `NoteOnAsm` |
-| `src/WaveTableSynthesizer/` | 合成核心：`Player.c`（曲谱/时序）、`SynthCore.c`（C 参考）、`Synth_avr32.S`（实际使用的汇编）、`WaveTable.c`、`EnvelopeTable.c`、`score.c` |
-
-所有 `app_*.c` 位于 `src/`，复用现有 include 路径；已在 `music-box-avr32.cproj` 的 `<Compile>` 中登记。
-
----
-
-## 2. 音频数据流
+## 1. 源码结构
 
 ```
-Player32kProc / PlayerProcess (时序、包络、曲谱、NoteOn)
-        │  (每半块推进一次)
-        ▼
-SynthAsmFrame(synth, half, AUDIO_BLOCK_HW)   ← Synth_avr32.S
-        │
-        ├─► DAC/I2S 缓冲 (half)：raw × volume/1024，钳位 int16  → PDCA → SSC → MAX98357A
-        │
-        └─► RawOutBuffer[]：raw 预音量混音，立体声交织 L=R
-                 ├─► udi_audio_capture_write()  → USB 麦克风（下混为单声道，raw，与音量无关）
-                 └─► 峰值 → LED VU
+src/
+├─ app/      main.c（初始化+任务创建）、app_audio（SSC/PDCA、音频任务、profiler）、
+│            app_pot（ADC+IIR）、app_led（PWM 初始化）、app_console（CDC 命令）、
+│            app_midi（USB-MIDI→音符队列）、app_ui（按键+双 LED）、prof_timer.h（TC2 profiler）
+├─ synth/    SynthCore（合成器/发声单元/包络/滤波/声部分配）、SynthRender_avr32.S（热路径）、
+│            SynthConfig.h、SynthTables.h、WaveTableBank.h、compressor（压缩器）、
+│            audio_gain（dB→Q15 增益）、synth_bench（可选启动 bench）
+├─ score/    Player（曲谱时序 + PlayerTask + 音符事件队列）、sscr_player.c（SSCR 解析，被 Player.c #include）、
+│            sspl_data（内嵌曲谱容器）、sspl_player.h
+├─ storage/  BankFlash（Flash 读）、bank_be（大端波表库镜像）、spi_flash
+├─ Config/   conf_board/clock/sleepmgr/usb、FreeRTOSConfig.h
+├─ ASF/      UC3B 外设驱动
+├─ FreeRTOS/ 内核 + GCC_AVR32_UC3 端口
+└─ asf.h, user_board.h
 ```
 
-- 半块 `AUDIO_BLOCK_HW = 512` 个 16 位字（=256 立体声帧）。PDCA 在两个半块间交替。
-- **音量只作用于 DAC/I2S**（在汇编里 `raw*volume>>10`）；录音与 LED 用 `raw`（预音量）。
-- `RawOutBuffer` 由汇编 `Synth_avr32.S` 写入（符号名必须保持 `RawOutBuffer`），C 侧读取。
-- `volume` 由 `mainSynthesizer.volume` 提供，主循环每轮用 `pot_read_filtered()` 更新。
+## 2. FreeRTOS 任务
 
-### PDCA / SSC
-- `app_audio.c` 中的 `pdca_int_handler`（`ISR()` 生成为文件内静态）只切换半块并置 `g_fill_request`。
-- `audio_start()` 启动前轮询 TF 帧同步对齐，避免 L/R 随机翻转（AVR32788 §4.4.1）。
-- `audio_recover_if_stalled()` 检测通道停止（欠载）后重对齐重启，避免抢占换声道。
-- 主程序通过 `audio_register_interrupts()` 在 `INTC_init_interrupts()` 之后注册 PDCA 向量。
+| 任务 | 优先级 | 职责 |
+|---|---:|---|
+| `audio_task` | 4 | 等待 PDCA 半块通知，渲染一块（合成+压缩+音量），写 DAC 半缓冲与 USB 环形；统计 profiler |
+| `app_ui_button_task` | 3 | 5 ms 采样 3 键，去抖/短按/长按 → 按键事件队列 |
+| `led_task` | 3 | 2 ms 更新 INDICATOR VU / STATUS 状态灯 |
+| `PlayerTask` | 2 | 消费按键事件 + 1 ms 推进曲谱时序 → 音符事件队列 |
+| `control_task` | 2 | CDC 控制台、`midi_service()`、电位器采样、1 s P 行 |
 
----
+- 音频最高优先级；LED/按键低于音频，避免抢占渲染。
+- **上电默认不播放曲谱**（`main.c` 不再调用 `PlayerPlay()`），设备静音启动，仅响应 USB-MIDI 与按键。KEY1 可手动起播曲谱。
 
-## 3. 音量 / LED
+## 3. 音频数据流
 
-- 电位器：ADC 通道 0（PA03，`VOL_POT_1`），预分频按实际 PBA 计算（目标 f_ADC≈2 MHz）。
-- 一阶 IIR 平滑（`POT_LPF_SHIFT=4`，Q8）→ `volume` (0..1023)。
-- LED：`PWM_0`（PA07=INDICATOR，经 4.7k 串联、高电平点亮）。VU 用 raw 峰值，**CUPD 只写、读回为 0**，故平滑状态存 RAM。
+```
+SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
+  → 预音量 int32 混音 s_synth[]
+  → compressor（可 COMP_BYPASS）→ 音量 Q15
+  → DAC 半缓冲 half[]（立体声 L=R）→ PDCA → SSC(I2S) → MAX98357A
+  → RawOutBuffer[]（预音量，立体声）→ udi_audio_capture_write()（单声道）→ USB 麦克风；峰值 → LED VU
+```
 
----
+- 半块 `AUDIO_BLOCK_HW=512` 个 16 位字（256 立体声帧 = 8 ms）。音频任务每次渲染一整块（256 单声道样本）。
+- 压缩器与音量：`compressor.c`（int64 乘法，`COMP_BYPASS` 时固定 `>>1`）；`volume_gain_q15` 二次 dB 曲线（0..1023 → 0..-60 dB）。
+- **PDCA 双缓冲**：`audio_init` 配置通道；`audio_start` 先在 TF 帧同步边沿对齐再 `pdca_enable`（避免 L/R 随机翻转，AVR32788 §4.4.1）；`pdca_int_handler` 每次半块切换 `g_active_half` 并 `pdca_reload_channel` 另一半，通知音频任务。
+- **SSC**：`ssc_i2s_init(&SSC, 32000, 16, 16, SSC_I2S_MODE_STEREO_OUT, PBA)` —— `frame_bit==data_bit==16` 时驱动内部为 32 位时钟/帧、WS 50%，**不要改**（见 `SSC_I2S_NOTES.md`）。8 MHz 下实际 Fs≈32609 Hz。
 
 ## 4. USB（复合设备）
 
-- 复合：CDC（调试串口）+ USB-MIDI（双向）+ UAC1 单声道麦克风（adaptive，无反馈）。
-- 端点预算 6/6 用满（EP1 CDC-TX / EP2 CDC-RX / EP3 CDC-notify / EP4 MIDI-IN / EP5 MIDI-OUT / EP6 Audio-iso-IN）。
-- 三个功能各带 IAD（Windows 复合要求）。
-- 详见 `USB_AUDIO_MIDI_PC_RECORDING.md`（含描述符审计与实机验证）。
+- CDC 调试串口 + USB-MIDI（双向 bulk）+ UAC1 单声道麦克风（等时 IN），各带 IAD。
+- 麦克风：描述符声明 **32609 Hz**、`wMaxPacketSize 66`；设备 **1:1 不重采样**，每 SOF 发 32 或 33 个样本，并用环形水位 PI 控制器微调（≈±100‰）吸收设备/主机时钟漂移（Method A）。
+- MIDI：`udi_midi` RX 用 **512 B 环形缓冲**（单包到达间隔<1 ms 也不丢 NoteOff）；`app_midi` 解析 4 字节事件包，`xQueueSend` 允许短暂阻塞，避免队列满丢 NoteOff。
+- 改动描述符后需在 Windows **删除/重插设备**重新枚举。
 
----
+## 5. 诊断
 
-## 5. CDC 调试命令
+调试 UART（1 Mbaud）每秒一行（字段见 `README.md`）。关键技术点：
+- **PCCNT 在 UC3B 不可用**（数据手册标注 Unused）；profiler 改用 **TC 通道 2**（`TIMER_CLOCK3=MCK/8=6 MHz` 自由运行），`PROF_TC_SCALE=8`，不占用 RTOS 的 COUNT/COMPARE。
+- `DAC_TEST_DC`（`app_audio.c`）可输出恒定 DC，用于隔离 DAC/PDCA/功放通路。
 
-串口 115200 8N1（设备会枚举成一个 COM 口）。
+## 6. 已知问题
 
-| 命令 | 作用 |
-|---|---|
-| `C` | 上报一次窗口统计并清零：`CPU=... fillAvg/fillMax`（每半块合成耗时）、`intAvg/intMax`（半块播放周期）、`und`（欠载数）、`I2S max/clip/mute/voices` |
-| `S` / `X` | 开始/停止回传电位器读数：每行 `raw,volume` |
-| `M` | 切换 DAC 静音（数据置零、SSC 时钟照跑，用于隔离排查） |
-| 其它字符 | 原样回显（验证 CDC 收发） |
-
----
-
-## 6. 构建 / 烧录（命令行）
-
-- 构建（Atmel Studio 无头）：`AtmelStudio.exe <sln> /build Debug /project music-box-avr32 /out <log>`（`/rebuild` 为全量）。
-- 烧录/调试（AT32 用 `atprogram`，非 `avr32program`）：
-  ```
-  atprogram -t jtagice3 -i JTAG -d at32uc3b0512 program -e --verify -f Debug/music-box-avr32.elf
-  atprogram -t jtagice3 -i JTAG -d at32uc3b0512 reset
-  ```
-
----
-
-## 7. 已知问题 / 待办
-
-1. **偷音咔哒（暂缓，后续系统性设计）**：曲谱并发声部 > `POLY_NUM`，轮询 `NoteOnAsm` 抢占仍在响的声部 → 每次相位复位产生台阶 → 约每 0.243 s（乐谱音符间隔）一次咔哒。已实测证实：低复音（MIDI 弹几个音）无咔哒；`POLY_NUM` 提到 24 仍饱和；48 MHz 下填充约 92% CPU。根治需“无咔哒抢占（交叉淡出）”或更多复音/优化。
-2. **时钟 32k 失配**：8 MHz 下 I2S≈32608.7 Hz，USB 声明 32000 Hz，生产快于消费 ~1.9% → 录音会有缓慢速率/丢补。换 19.2 MHz 可精确 32.000 kHz（见 `CLOCK_RESEARCH.md`）。
-3. **主频上限**：8 MHz 晶振下整数 PLL 最高到 **56 MHz**（60 MHz 受 VCO 80–240 MHz 约束凑不出）。
-4. **硬件**：LED 串联 4.7k 偏暗（可改 ~330Ω–1k）；电位器无 RC（可加 10k+100nF）；ADVREF 去耦见数据手册。
+- Rev1（8 MHz）SSC≈32609 Hz，与声明一致；长录音仍有极轻微欠载。**Rev2 换 19.2 MHz → 精确 32000**（`CLOCK_RESEARCH.md` §11）。
+- 密集并发声部超过复音时轮询抢占会有台阶（偷音咔哒），系统性修复暂缓。

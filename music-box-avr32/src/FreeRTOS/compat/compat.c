@@ -13,6 +13,7 @@ void set_cpu_hz( unsigned long hz )
  * configUSE_MALLOC_FAILED_HOOK=1. Trap instead of corrupting memory. */
 void vApplicationMallocFailedHook( void )
 {
+    print_dbg( "MALLOC FAILED\r\n" );
     for( ;; ) { }
 }
 

@@ -71,3 +71,26 @@ Status legend: ✅ fixed (this session, code only, not flashed) · ⏳ pending �
 ## 📝 Recorded, deliberately unchanged
 
 - **Flash layout** — see `docs/FLASH_LAYOUT_NOTES.md`: image at 0x80000000 with an 8 KB `.reset` pad vs factory `BOOTPROT` (chip erase destroys the USB ISP; or re-link at 0x80002000). Not changed.
+
+## Round-4 cleanup + flash test
+
+Fixed this round:
+- `bank_ready()` now rejects banks with 8-bit zones (`flags&4`) or an odd `sample_offset` instead of silently dropping them.
+- `bank_flash_state()/bank_flash_valid()` validate the big-endian magic "WTB1", version 0x0008 and header size 0x0014.
+- `SynthBankReload()` also calls `BankCancelPending()` and clears the cached PCM base/bytes.
+- `SSCR_Init()` (RAM path) validates version {0,3} like the flash path.
+- `udi_audio_capture_write()` publishes the sample before advancing `head` (compiler barrier); alt-1 enable resets the ring/`udi_audio_last`.
+- `main()` enables the SYSTIMER CPU clock (`sysclk_enable_cpu_module(SYSCLK_SYSTIMER)`).
+- `xTaskCreate` results checked (prints `TASK FAIL`); malloc-failed hook prints `MALLOC FAILED`.
+- `conf_usb.h` header comment now mentions USB Audio.
+- Archived dead tree to `archive/`: `stage_main.c`, `WaveTableSynthesizer/`, `build_rtos.ps1`, `build_stage.ps1`.
+
+Flash/test (new tool, `pymcuprog` fork per `docs/AVR32_FLASH_DEBUG.md`):
+- `write -c 1M ... --verify`: ping `3205003F`, both segments write+verify OK.
+- `reset` OK.
+- USB mic (`usb_mic_record.py 3`): 301 blocks / 96320 samples, **rms 2508, peak 19557**, 51295 non-zero — real music.
+
+Still pending: `.data` 8-byte alignment (latent, needs a linker script), USB descriptor nominal 32000 (accepted),
+`app_midi.c` trailing partial-packet handling, newlib/FreeRTOS dual heap, EVBA 0x200 margin guard,
+`udi_audio` alt-1 flush (done), `bDelay`, `.reset` KEEP, `port.c` dead `_init_startup`, `sleepmgr_init`,
+CDC `SEND_BREAK`, EPSIZE 66 comment.

@@ -49,7 +49,10 @@ set(INC
   ${SRC}/ASF/common/boards/user_board
   ${SRC}/ASF/avr32/drivers/pdca
   ${SRC}/ASF/common/services/usb/class/composite
-  ${SRC}/BankSynth
+  ${SRC}/app
+  ${SRC}/synth
+  ${SRC}/score
+  ${SRC}/storage
   ${SRC}/FreeRTOS/include
   ${SRC}/FreeRTOS/portable/GCC_AVR32_UC3
   ${SRC}/FreeRTOS/compat
@@ -79,21 +82,22 @@ set(C_SRCS
   ASF/avr32/drivers/pm/pm_conf_clocks.c
   ASF/avr32/drivers/pm/power_clocks_lib.c
   ASF/avr32/drivers/ssc/i2s/ssc_i2s.c
-  main.c
-  app_audio.c
-  app_pot.c
-  app_led.c
-  app_console.c
-  app_midi.c
-  BankSynth/SynthCore.c
-  BankSynth/BankFlash.c
-  BankSynth/bank_be.c
-  BankSynth/Player.c
-  BankSynth/compressor.c
-  BankSynth/audio_gain.c
-  BankSynth/sspl_data.c
-  BankSynth/spi_flash_internal.c
-  BankSynth/app_ui_stub.c
+  app/main.c
+  app/app_audio.c
+  app/app_pot.c
+  app/app_led.c
+  app/app_console.c
+  app/app_midi.c
+  app/app_ui.c
+  synth/SynthCore.c
+  synth/compressor.c
+  synth/audio_gain.c
+  synth/synth_bench.c
+  score/Player.c
+  score/sspl_data.c
+  storage/BankFlash.c
+  storage/bank_be.c
+  storage/spi_flash_internal.c
   FreeRTOS/tasks.c
   FreeRTOS/queue.c
   FreeRTOS/list.c
@@ -105,7 +109,7 @@ set(C_SRCS
 set(ASM_SRCS
   ASF/avr32/utils/startup/startup_uc3.S
   ASF/avr32/utils/startup/trampoline_uc3.S
-  BankSynth/SynthRender_avr32.S
+  synth/SynthRender_avr32.S
   FreeRTOS/portable/GCC_AVR32_UC3/exception.S
 )
 
@@ -118,7 +122,7 @@ foreach(f ${ASM_SRCS})
 endforeach()
 
 set(ARCH_FLAGS "-mpart=uc3b0512")
-set(DEFS "-DDEBUG -DBOARD=USER_BOARD -DUDD_ENABLE")
+set(DEFS "-DDEBUG -DBOARD=USER_BOARD -DUDD_ENABLE -DSYNTH_BENCH=0")
 
 set(CMAKE_C_FLAGS   "${ARCH_FLAGS} ${DEFS} -O1 -fdata-sections -ffunction-sections -masm-addr-pseudos -g3 -Wall -Wextra -Wuninitialized -std=gnu99 -fno-strict-aliasing -Wstrict-prototypes -Wmissing-prototypes -Werror-implicit-function-declaration -Wpointer-arith -mno-cond-exec-before-reload")
 set(CMAKE_ASM_FLAGS "${ARCH_FLAGS} ${DEFS} -x assembler-with-cpp -masm-addr-pseudos")

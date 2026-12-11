@@ -692,7 +692,10 @@ static uint32_t s_pcm_bytes;           /* usable PCM bytes (guard reserved) */
  * live upload is safe; we only need to drop the cached header/pointers. */
 void SynthBankReload(void)
 {
+    BankCancelPending();
     s_bank_ok = 0;
+    s_pcm_base = NULL;
+    s_pcm_bytes = 0;
 }
 
 static uint8_t bank_ready(void)
@@ -728,6 +731,20 @@ static uint8_t bank_ready(void)
             + (uint32_t)h->zone_count       * sizeof(WaveTableBankZone);
     if (pcm_off > len || (len - pcm_off) < 2u || (pcm_off & 3u) != 0u)
         return 0;
+    /* Reject unsupported zones up front instead of silently dropping them:
+     * bit2 = 8-bit PCM (the renderer is 16-bit only) and an odd sample offset
+     * would trap on the aligned halfword load. */
+    {
+        const WaveTableBankZone *z = (const WaveTableBankZone *)
+            (s_bank + (uint32_t)h->header_size
+             + (uint32_t)h->preset_count     * sizeof(WaveTableBankPreset)
+             + (uint32_t)h->instrument_count * sizeof(WaveTableBankInstrument));
+        uint16_t i;
+        for (i = 0; i < h->zone_count; i++) {
+            if ((z[i].flags & 4u) || (z[i].sample_offset & 1u))
+                return 0;
+        }
+    }
     s_pcm_base = s_bank + pcm_off;
     s_pcm_bytes = len - pcm_off - 2u;
     s_bank_ok = 1;

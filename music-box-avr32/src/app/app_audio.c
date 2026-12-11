@@ -18,8 +18,10 @@
 #include "Player.h"
 #include "SynthCore.h"
 #include "app_audio.h"
+#include "prof_timer.h"
 #include "app_led.h"
 #include "compressor.h"
+#include "audio_gain.h"
 #include "print_funcs.h"
 
 extern Synthesizer g_synth;
@@ -27,10 +29,30 @@ extern Synthesizer g_synth;
 /* Compressor: 64-sample (2 ms) analysis blocks with one block of look-ahead,
  * matching the PIC32 reference. */
 static compressor_t s_compressor;
-static int32_t s_synth[COMP_BLOCK_SAMPLES];
-static int32_t s_synth_prev[COMP_BLOCK_SAMPLES];
+static int32_t s_synth[AUDIO_BLOCK_HW / 2];
+static int32_t s_synth_prev[AUDIO_BLOCK_HW / 2];
 static uint8_t s_prev_valid;
 typedef char comp_block_check_t[(COMP_BLOCK_SAMPLES == 64) ? 1 : -1];
+
+/* Quadratic dB volume taper (0..1023 -> Q15 gain), copied from the PIC32
+ * reference; applied to the compressed mix per sample. */
+#define POT_ADC_MAX       1023u
+#define POT_DB_MIN        (-60)
+#define POT_DB_MAX        0
+#define POT_DB_RANGE_DB   (POT_DB_MAX - POT_DB_MIN)
+
+static uint16_t volume_gain_q15(uint16_t adc)
+{
+	uint32_t pos, norm, norm2, att_q8;
+
+	if (adc > POT_ADC_MAX)
+		adc = POT_ADC_MAX;
+	pos  = (uint32_t)(POT_ADC_MAX - adc);
+	norm = (pos * 65535u) / POT_ADC_MAX;
+	norm2 = (norm * norm) >> 16;
+	att_q8 = (norm2 * (uint32_t)(POT_DB_RANGE_DB * 256)) >> 16;
+	return audio_gain_from_atten_q8(att_q8);
+}
 
 /* DAC output: two interleaved-stereo half blocks the PDCA alternates between. */
 static int16_t g_dac_buffer[AUDIO_BLOCK_HW * 2];
@@ -52,23 +74,33 @@ static uint32_t          g_prev_fill;
 static uint32_t          g_max_voices;
 static uint32_t          g_dac_clips;
 static uint32_t          g_dac_max_abs;
+static volatile uint32_t g_synth_sum, g_synth_max, g_synth_count;
+static volatile uint32_t g_synth_peak;   /* pre-compressor peak, for the VU LED */
+
+uint32_t app_audio_synth_peak(void)
+{
+	return g_synth_peak;
+}
 
 static const pdca_channel_options_t PDCA_OPTIONS = {
 	.pid           = AVR32_PDCA_PID_SSC_TX,
 	.transfer_size = PDCA_TRANSFER_SIZE_HALF_WORD,
 	.addr          = (void *)g_dac_buffer,
 	.size          = AUDIO_BLOCK_HW,
-	/* Prime the reload registers with the other half: the PDCA reloads only
-	 * when TCR reaches zero while TCRR is non-zero. */
-	.r_addr        = (void *)(g_dac_buffer + AUDIO_BLOCK_HW),
-	.r_size        = AUDIO_BLOCK_HW,
+	.r_addr        = NULL,
+	.r_size        = 0,
 };
 
 /* The half the PDCA is not playing: the one the task may render into. */
 static int16_t *fill_half(void)
 {
-	return g_active_half ? g_dac_buffer : &g_dac_buffer[AUDIO_BLOCK_HW];
+	return g_active_half ? &g_dac_buffer[AUDIO_BLOCK_HW] : g_dac_buffer;
 }
+
+/* Temporary DAC-path isolation: constant DC, bypasses synth + compressor.
+ * 1 = output a fixed 800 (-32 dBFS) so the speaker must be silent if the
+ * DAC/PDCA/amp path is healthy; any crackle then points at that hardware. */
+#define DAC_TEST_DC 0
 
 void audio_init(void)
 {
@@ -94,8 +126,6 @@ void audio_start(void)
 	uint32_t guard;
 	Disable_global_interrupt();
 	pdca_disable(0);
-	memset(g_dac_buffer, 0, sizeof(g_dac_buffer));
-	g_active_half = 0;              /* half 0 is about to play */
 	/* Bounded frame-sync alignment: never spin forever with IRQs disabled. */
 	for (guard = 2000u; guard && gpio_get_pin_value(AVR32_SSC_TX_FRAME_SYNC_0_0_PIN); guard--) { }
 	for (guard = 2000u; guard && !gpio_get_pin_value(AVR32_SSC_TX_FRAME_SYNC_0_0_PIN); guard--) { }
@@ -165,7 +195,7 @@ void audio_task(void *pv)
 		if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(16)) == 0)
 			audio_recover_if_stalled();
 
-		uint32_t t0 = Get_system_register(AVR32_COUNT);
+		unsigned long t0 = prof_ticks();
 		int16_t *half = fill_half();
 		uint32_t vol = g_volume;
 
@@ -189,53 +219,96 @@ void audio_task(void *pv)
 			}
 		}
 
-		/* Render the half in 64-sample groups so the compressor keeps its 2 ms
-		 * dynamics.  The look-ahead outputs the previous group, so a group's
-		 * gain is applied one block later (first group after reset is silent). */
-		for (int g = 0; g < (AUDIO_BLOCK_HW / 2) / 64; g++) {
-			int32_t target, gain;
-
-			for (int s = 0; s < 8; s++) {
-				SynthStep(&g_synth);
-				for (int k = 0; k < 8; k++)
-					s_synth[s * 8 + k] = g_synth.outBuf[k];
+		/* Mirrors the PIC32 render_buffer(): pass 1 renders the whole half
+		 * (256 mono samples) pre-volume, so the compressor sees a pot-independent
+		 * signal; pass 2 outputs the previous block with the gain derived from
+		 * this block (one block of look-ahead). */
+		uint32_t volume_q15 = volume_gain_q15((uint16_t)vol);
+		for (int j = 0; j < AUDIO_BLOCK_HW / 2; j += SYNTH_BLOCK_SAMPLES) {
+			unsigned long rs0 = prof_ticks();
+			SynthStep(&g_synth);
+			memcpy(&s_synth[j], g_synth.outBuf,
+			       SYNTH_BLOCK_SAMPLES * sizeof(int32_t));
+			{
+				unsigned long rs1 = prof_ticks();
+				uint32_t d = prof_delta(rs0, rs1) * PROF_TC_SCALE;
+				g_synth_sum += d;
+				if (d > g_synth_max) g_synth_max = d;
+				g_synth_count++;
 			}
-
-			target = compressor_block(&s_compressor, s_synth, 64);
-			gain = s_compressor.gain_q15;
-
-			if (s_prev_valid) {
-				for (int j = 0; j < 64; j++) {
-					int32_t comp, ov;
-					int idx = (g * 64 + j) * 2;
-
-					if (gain > target)
-						gain -= (gain - target) >> COMP_ATTACK_SHIFT;
-					else {
-						int32_t diff = target - gain;
-						gain += (diff < 128) ? diff : (diff >> COMP_RELEASE_SHIFT);
-					}
-					comp = (s_synth_prev[j] * gain) >> 15;
-					comp = (comp * COMP_MAKEUP_NUM) >> COMP_MAKEUP_SHIFT;
-					if (comp > 32767) comp = 32767;
-					else if (comp < -32768) comp = -32768;
-					ov = (comp * (int32_t)vol) >> 10;
-					if (ov > 32767) ov = 32767;
-					else if (ov < -32768) ov = -32768;
-					RawOutBuffer[idx] = (int16_t)comp;
-					RawOutBuffer[idx + 1] = (int16_t)comp;
-					half[idx] = (int16_t)ov;
-					half[idx + 1] = (int16_t)ov;
-				}
-			} else {
-				s_prev_valid = 1;
-			}
-			s_compressor.gain_q15 = (uint16_t)gain;
-			memcpy(s_synth_prev, s_synth, sizeof(s_synth));
 		}
+
+		int32_t target, gain;
+		#if COMP_BYPASS
+		target = 32768;                 /* compressor off */
+		#else
+		target = compressor_block(&s_compressor, s_synth, AUDIO_BLOCK_HW / 2);
+		#endif
+		/* First block after reset: use the current block directly (PIC32). */
+		if (!s_prev_valid) {
+			memcpy(s_synth_prev, s_synth, sizeof(s_synth));
+			s_prev_valid = 1;
+		}
+		#if COMP_BYPASS
+		gain = 32768;
+		#else
+		gain = s_compressor.gain_q15;
+		#endif
+
+		int32_t pk = 0;
+		for (int j = 0; j < AUDIO_BLOCK_HW / 2; j++) {
+			int32_t comp, ov;
+			int16_t rec;
+			int idx = j * 2;
+
+			{
+				int32_t sv = s_synth_prev[j];
+				if (sv < 0) sv = -sv;
+				if (sv > pk) pk = sv;
+			}
+
+			#if !COMP_BYPASS
+			if (gain > target)
+				gain -= (gain - target) >> COMP_ATTACK_SHIFT;
+			else if (gain < target) {
+				int32_t diff = target - gain;
+				gain += (diff < 128) ? diff : (diff >> COMP_RELEASE_SHIFT);
+			}
+			/* int64: the multi-voice sum can exceed 65535, so the gain
+			 * multiply must not be done in 32 bits (it overflows). */
+			comp = (int32_t)(((int64_t)s_synth_prev[j] * gain) >> 15);
+			comp = (comp * COMP_MAKEUP_NUM) >> COMP_MAKEUP_SHIFT;
+			#else
+			comp = s_synth_prev[j] >> 1; /* bypass, fixed -6 dB headroom */
+			#endif
+			ov = (int32_t)(((int64_t)comp * volume_q15) >> 15);
+			if (ov > 32767) ov = 32767;
+			else if (ov < -32768) ov = -32768;
+			rec = (int16_t)(comp > 32767 ? 32767 : (comp < -32768 ? -32768 : comp));
+			RawOutBuffer[idx] = rec;
+			RawOutBuffer[idx + 1] = rec;
+			half[idx] = (int16_t)ov;
+			half[idx + 1] = (int16_t)ov;
+		}
+		g_synth_peak = (uint32_t)pk;
+		#if !COMP_BYPASS
+		s_compressor.gain_q15 = (uint16_t)gain;
+		#endif
+		memcpy(s_synth_prev, s_synth, sizeof(s_synth));
 
 		/* USB mic feed: raw mix (volume independent). */
 		udi_audio_capture_write(RawOutBuffer, AUDIO_BLOCK_HW / 2);
+
+#if DAC_TEST_DC
+		/* Isolation: constant DC on both the DAC half and the USB feed. */
+		{
+			int16_t *h = half;
+			for (int i = 0; i < AUDIO_BLOCK_HW; i++) {
+				h[i] = 800;
+				RawOutBuffer[i] = 800;
+			}
+		}
+#endif
 
 		/* Audit: clip scan + active voices + cycle counters. */
 		{
@@ -259,12 +332,12 @@ void audio_task(void *pv)
 			g_max_voices = g_synth.activeCount;
 
 		{
-			uint32_t t1 = Get_system_register(AVR32_COUNT);
-			uint32_t work = t1 - t0;
+			unsigned long t1 = prof_ticks();
+			uint32_t work = prof_delta(t0, t1) * PROF_TC_SCALE;
 			if (work > g_work_max) g_work_max = work;
 			g_work_sum += work; g_fill_count++;
 			if (g_prev_fill) {
-				uint32_t interval = t0 - g_prev_fill;
+				uint32_t interval = prof_delta(g_prev_fill, t0) * PROF_TC_SCALE;
 				g_int_sum += interval; g_int_count++;
 				if (interval > g_int_max) g_int_max = interval;
 			}
@@ -275,6 +348,7 @@ void audio_task(void *pv)
 
 void audio_stats_take(audio_stats_t *out)
 {
+	portENTER_CRITICAL();
 	out->cpu_hz     = sysclk_get_cpu_hz();
 	out->fill_avg   = g_fill_count ? g_work_sum / g_fill_count : 0;
 	out->fill_max   = g_work_max;
@@ -285,10 +359,14 @@ void audio_stats_take(audio_stats_t *out)
 	out->dac_max_abs = g_dac_max_abs;
 	out->dac_clips  = g_dac_clips;
 	out->max_voices = g_max_voices;
+	out->synth_avg  = g_synth_count ? g_synth_sum / g_synth_count : 0;
+	out->synth_max  = g_synth_max;
 	out->muted      = g_dac_mute;
 
 	g_work_sum = g_work_max = g_fill_count = 0;
 	g_int_sum  = g_int_max  = g_int_count  = 0;
 	g_underruns = 0;
 	g_dac_max_abs = 0; g_dac_clips = 0; g_max_voices = 0;
+	g_synth_sum = g_synth_max = g_synth_count = 0;
+	portEXIT_CRITICAL();
 }

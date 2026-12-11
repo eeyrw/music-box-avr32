@@ -38,8 +38,14 @@ UDC_DESC_STORAGE udi_api_t udi_api_midi_ac = {
 };
 
 /* ---- MIDIStreaming interface ------------------------------------------- */
+/* Single USB RX buffer, but a small ring so two packets arriving between
+ * midi_service() polls cannot overwrite each other (a dropped NoteOff would
+ * leave a note stuck). */
 COMPILER_WORD_ALIGNED static uint8_t udi_midi_rx_buf[UDI_MIDI_FS_SIZE];
-static volatile iram_size_t udi_midi_rx_nb = 0;
+#define UDI_MIDI_RX_RING 512
+static uint8_t udi_midi_rx_ring[UDI_MIDI_RX_RING];
+static volatile uint16_t udi_midi_rx_head = 0;
+static volatile uint16_t udi_midi_rx_tail = 0;
 static volatile bool udi_midi_rx_ongoing = false;
 
 COMPILER_WORD_ALIGNED static uint8_t udi_midi_tx_buf[UDI_MIDI_FS_SIZE];
@@ -47,12 +53,19 @@ static volatile bool udi_midi_tx_ongoing = false;
 
 static void udi_midi_rx_done(udd_ep_status_t status, iram_size_t n, udd_ep_id_t ep)
 {
+	iram_size_t i;
+
 	(void)ep;
 	udi_midi_rx_ongoing = false;
-	if (status == UDD_EP_TRANSFER_OK)
-		udi_midi_rx_nb = n;
-	else
-		udi_midi_rx_nb = 0;
+	if (status == UDD_EP_TRANSFER_OK) {
+		for (i = 0; i < n; i++) {
+			uint16_t nh = (uint16_t)((udi_midi_rx_head + 1) & (UDI_MIDI_RX_RING - 1));
+			if (nh == udi_midi_rx_tail)
+				break;              /* ring full: drop the newest */
+			udi_midi_rx_ring[udi_midi_rx_head] = udi_midi_rx_buf[i];
+			udi_midi_rx_head = nh;
+		}
+	}
 	/* re-arm reception */
 	udi_midi_rx_ongoing = udd_ep_run(UDI_MIDI_EP_OUT, true, udi_midi_rx_buf,
 			UDI_MIDI_FS_SIZE, udi_midi_rx_done);
@@ -66,7 +79,7 @@ static void udi_midi_tx_done(udd_ep_status_t status, iram_size_t n, udd_ep_id_t 
 
 static bool udi_midi_ms_enable(void)
 {
-	udi_midi_rx_nb = 0;
+	udi_midi_rx_head = udi_midi_rx_tail = 0;
 	if (!udi_midi_rx_ongoing) {
 		udi_midi_rx_ongoing = udd_ep_run(UDI_MIDI_EP_OUT, true,
 				udi_midi_rx_buf, UDI_MIDI_FS_SIZE, udi_midi_rx_done);
@@ -108,20 +121,15 @@ bool udi_midi_write(const uint8_t pkt[4])
 
 iram_size_t udi_midi_read(void *buf, iram_size_t size)
 {
-	iram_size_t nb;
-	/* The RX ISR re-arms into the same buffer; mask interrupts while copying
-	 * so a packet completing mid-memcpy cannot tear or be dropped. */
+	uint8_t *out = (uint8_t *)buf;
+	iram_size_t nb = 0;
+	iram_size_t i;
 	irqflags_t flags = cpu_irq_save();
 
-	nb = udi_midi_rx_nb;
-	if (nb == 0) {
-		cpu_irq_restore(flags);
-		return 0;
+	for (i = 0; i < size && udi_midi_rx_tail != udi_midi_rx_head; i++) {
+		out[nb++] = udi_midi_rx_ring[udi_midi_rx_tail];
+		udi_midi_rx_tail = (uint16_t)((udi_midi_rx_tail + 1) & (UDI_MIDI_RX_RING - 1));
 	}
-	if (nb > size)
-		nb = size;
-	memcpy(buf, udi_midi_rx_buf, nb);
-	udi_midi_rx_nb = 0;
 	cpu_irq_restore(flags);
 	return nb;
 }

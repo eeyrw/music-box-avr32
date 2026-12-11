@@ -1,7 +1,7 @@
 /**
  * \file
  *
- * \brief USB configuration - composite CDC (debug serial) + USB-MIDI.
+ * \brief USB configuration - composite CDC (debug serial) + USB-MIDI + USB Audio (mic).
  */
 
 #ifndef _CONF_USB_H_

@@ -30,6 +30,8 @@ typedef struct {
 	uint32_t dac_max_abs;
 	uint32_t dac_clips;
 	uint32_t max_voices;
+	uint32_t synth_avg;      /* cycles per 64-sample render group (8 SynthStep) */
+	uint32_t synth_max;
 	uint8_t  muted;
 } audio_stats_t;
 
@@ -40,5 +42,8 @@ void    audio_recover_if_stalled(void);
 void    audio_task(void *pv);
 void    audio_toggle_mute(void);
 void    audio_stats_take(audio_stats_t *out);
+
+/* Pre-compressor synth peak (max abs of the last rendered block) for the VU LED. */
+uint32_t app_audio_synth_peak(void);
 
 #endif /* APP_AUDIO_H */

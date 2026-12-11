@@ -92,9 +92,6 @@ energies). Further offline analysis:
 .\.venv\Scripts\python.exe tools\audio_diag\analyze.py `
   --base tools/audio_diag/out/diag_20261204_205355 --librosa
 
-# inspect the piano sample's loop seam (values/derivatives)
-.\.venv\Scripts\python.exe tools\audio_diag\wavetable_loop.py
-
 # compressor dB/gain table numeric audit
 .\.venv\Scripts\python.exe tools\audio_diag\compressor_audit.py
 .\.venv\Scripts\python.exe tools\audio_diag\table_audit.py
