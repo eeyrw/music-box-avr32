@@ -278,7 +278,14 @@ static bool udc_iface_disable(uint8_t iface_num)
 	if (!udc_update_iface_desc(iface_num, udi_api->getsetting())) {
 		return false;
 	}
+#endif
 
+	// Disable the interface before freeing its endpoints: the UDI aborts its
+	// in-flight DMA while the endpoints are still allocated (freeing first
+	// slides the DPRAM window and discards the buffered ISO packet).
+	udi_api->disable();
+
+#if (0!=USB_DEVICE_MAX_EP)
 	// Start at the beginning of interface descriptor
 	{
 		usb_ep_desc_t UDC_DESC_STORAGE *ep_desc;
@@ -298,8 +305,6 @@ static bool udc_iface_disable(uint8_t iface_num)
 	}
 #endif
 
-	// Disable interface
-	udi_api->disable();
 	return true;
 }
 

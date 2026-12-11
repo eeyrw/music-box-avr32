@@ -76,8 +76,8 @@ _stext:
   brhs    idata_load_loop_end
   lda.w   r2, _data_lma
 idata_load_loop:
-  ld.d    r4, r2++
-  st.d    r0++, r4
+  ld.w    r4, r2++
+  st.w    r0++, r4
   cp      r0, r1
   brlo    idata_load_loop
 idata_load_loop_end:
@@ -90,7 +90,7 @@ idata_load_loop_end:
   mov     r2, 0
   mov     r3, 0
 udata_clear_loop:
-  st.d    r0++, r2
+  st.w    r0++, r2
   cp      r0, r1
   brlo    udata_clear_loop
 udata_clear_loop_end:

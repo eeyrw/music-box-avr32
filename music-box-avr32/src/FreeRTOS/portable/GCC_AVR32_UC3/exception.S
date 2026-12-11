@@ -92,6 +92,8 @@
   // Export symbol.
   .global _evba
   .type _evba, @function
+  /* ASF's intc.c references these vectors as extern symbols. */
+  .global _int0, _int1, _int2, _int3
 _evba:
 
         .org  0x000

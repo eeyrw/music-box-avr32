@@ -122,6 +122,7 @@
 
 SynthAsm:
     pushm r8-r11, lr
+    stm   --sp, r0-r7
 
     /* ---- clear outBuf[8] --------------------------------------------- */
     mov   r11, r12
@@ -138,6 +139,10 @@ SynthAsm:
     st.w  r11[28], r4
 
     ld.w  r9, r12[pActiveCount]
+    cp.w  r9, POLY_NUM
+    brls  .Lcount_ok
+    mov   r9, POLY_NUM
+.Lcount_ok:
     cp.w  r9, 0
     breq  .Ldone
     mov   r8, r12
@@ -148,6 +153,10 @@ SynthAsm:
     cp.w  r9, 0
     breq  .Ldone
     ld.ub r4, r8[0]
+    cp.w  r4, POLY_NUM
+    brlo  .Lidx_ok
+    rjmp  .Lskip
+.Lidx_ok:
     mul   r10, r4, 64
     add   r10, r10, r12            /* &SoundUnit */
     ld.w  r2, r10[pEnvelopeLevel]
@@ -161,13 +170,16 @@ SynthAsm:
     mov   r5, pOutBuf
     add   r11, r11, r5             /* outBuf cursor */
 
-    /* Fast path only if pos + 8*inc < len (block cannot wrap). */
-    mul   r4, r1, 8
-    add   r4, r4, r0
+    /* Fast path only if pos < len and 8*inc < len-pos (no 32-bit overflow). */
     ld.w  r5, r10[pWaveTableLen]
-    cp.w  r4, r5
+    cp.w  r0, r5
+    brhs  .Lslow
+    sub   r4, r5, r0
+    lsr   r4, 3
+    cp.w  r1, r4
     brlo  .Lfast
 
+.Lslow:
     /* ---- checked path (may wrap / one-shot) -------------------------- */
     ld.sh r5, r10[pFilterB0]
     cp.w  r5, 0
@@ -206,5 +218,7 @@ SynthAsm:
     rjmp  .Lvoice_loop
 
 .Ldone:
+    ldm   sp++, r0-r7
     ldm   sp++, r8-r11, pc
+
 .end

@@ -1,0 +1,10 @@
+mido
+python-rtmidi
+sounddevice
+numpy
+scipy
+matplotlib
+soundfile
+pyserial
+librosa
+scikit-learn

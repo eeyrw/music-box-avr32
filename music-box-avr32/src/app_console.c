@@ -4,42 +4,40 @@
  */
 #include <stdio.h>
 #include <asf.h>
-#include "Player.h"
 #include "app_console.h"
 #include "app_audio.h"
 #include "app_pot.h"
 
 static uint8_t  g_stream_en;
 static uint32_t g_stream_div;
+static audio_stats_t s_stats;
+static char s_line[128];
 
 static void report_stats(void)
 {
-	audio_stats_t st;
-	char line[128];
 	int n;
 
-	audio_stats_take(&st);
+	audio_stats_take(&s_stats);
 
-	n = snprintf(line, sizeof(line),
+	n = snprintf(s_line, sizeof(s_line),
 		"CPU=%lu fillAvg=%lu fillMax=%lu intAvg=%lu intMax=%lu und=%lu n=%lu\n",
-		(unsigned long)st.cpu_hz,
-		(unsigned long)st.fill_avg, (unsigned long)st.fill_max,
-		(unsigned long)st.int_avg,  (unsigned long)st.int_max,
-		(unsigned long)st.underruns, (unsigned long)st.fill_count);
+		(unsigned long)s_stats.cpu_hz,
+		(unsigned long)s_stats.fill_avg, (unsigned long)s_stats.fill_max,
+		(unsigned long)s_stats.int_avg,  (unsigned long)s_stats.int_max,
+		(unsigned long)s_stats.underruns, (unsigned long)s_stats.fill_count);
 	if (n > 0 && udi_cdc_is_tx_ready())
-		udi_cdc_write_buf(line, n);
+		udi_cdc_write_buf(s_line, n);
 
-	n = snprintf(line, sizeof(line),
+	n = snprintf(s_line, sizeof(s_line),
 		"I2S max=%lu clip=%lu mute=%d voices=%lu\n",
-		(unsigned long)st.dac_max_abs, (unsigned long)st.dac_clips,
-		(int)st.muted, (unsigned long)st.max_voices);
+		(unsigned long)s_stats.dac_max_abs, (unsigned long)s_stats.dac_clips,
+		(int)s_stats.muted, (unsigned long)s_stats.max_voices);
 	if (n > 0 && udi_cdc_is_tx_ready())
-		udi_cdc_write_buf(line, n);
+		udi_cdc_write_buf(s_line, n);
 }
 
-void console_service(Player *p)
+void console_service(void)
 {
-	(void)p;
 	while (udi_cdc_is_rx_ready()) {
 		int ch = udi_cdc_getc();
 		switch (ch) {
@@ -55,7 +53,7 @@ void console_service(Player *p)
 	}
 }
 
-void console_adc_stream_service(Player *p)
+void console_adc_stream_service(void)
 {
 	if (!g_stream_en) {
 		g_stream_div = 0;
@@ -66,7 +64,7 @@ void console_adc_stream_service(Player *p)
 		int n;
 		g_stream_div = 0;
 		n = snprintf(line, sizeof(line), "%d,%d\n",
-		             (int)pot_last_raw(), (int)p->mainSynthesizer.volume);
+		             (int)pot_last_raw(), (int)g_volume);
 		if (n > 0 && udi_cdc_is_tx_ready())
 			udi_cdc_write_buf(line, n);
 	}

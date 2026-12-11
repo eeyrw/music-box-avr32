@@ -24,7 +24,7 @@ static volatile uint32_t udi_audio_tail = 0;
 
 COMPILER_WORD_ALIGNED static uint8_t udi_audio_pkt[AUD_MAX_PKT_SAMP * 2];
 static volatile bool udi_audio_tx_busy = false;
-static volatile uint8_t udi_audio_alt = 1;
+static volatile uint8_t udi_audio_alt = 0;
 static int16_t udi_audio_last = 0;   /* last sample, held on momentary underflow */
 
 /* ---------------- AudioControl interface (no endpoints) ----------------- */
@@ -105,7 +105,9 @@ static void udi_audio_as_sof(void)
 
 static bool udi_audio_as_enable(void)
 {
-	udi_audio_alt = 1;
+	/* enable() is also called with alt 0 at SET_CONFIGURATION; report the
+	 * setting the host actually selected instead of forcing alt 1. */
+	udi_audio_alt = udc_get_interface_desc()->bAlternateSetting;
 	udi_audio_tx_busy = false;
 	return true;
 }

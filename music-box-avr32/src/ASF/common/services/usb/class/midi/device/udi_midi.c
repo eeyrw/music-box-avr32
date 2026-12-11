@@ -108,12 +108,20 @@ bool udi_midi_write(const uint8_t pkt[4])
 
 iram_size_t udi_midi_read(void *buf, iram_size_t size)
 {
-	iram_size_t nb = udi_midi_rx_nb;
-	if (nb == 0)
+	iram_size_t nb;
+	/* The RX ISR re-arms into the same buffer; mask interrupts while copying
+	 * so a packet completing mid-memcpy cannot tear or be dropped. */
+	irqflags_t flags = cpu_irq_save();
+
+	nb = udi_midi_rx_nb;
+	if (nb == 0) {
+		cpu_irq_restore(flags);
 		return 0;
+	}
 	if (nb > size)
 		nb = size;
 	memcpy(buf, udi_midi_rx_buf, nb);
 	udi_midi_rx_nb = 0;
+	cpu_irq_restore(flags);
 	return nb;
 }

@@ -18,7 +18,7 @@
 #define configTICK_TC_CHANNEL                    0
 
 #define configMAX_PRIORITIES                     (6)
-#define configMINIMAL_STACK_SIZE                 (192)
+#define configMINIMAL_STACK_SIZE                 (1024)
 #define configMAX_TASK_NAME_LEN                  (12)
 #define configTICK_TYPE_WIDTH_IN_BITS            TICK_TYPE_WIDTH_32_BITS
 #define configIDLE_SHOULD_YIELD                  1
@@ -38,7 +38,7 @@
 
 #define configSUPPORT_STATIC_ALLOCATION          0
 #define configSUPPORT_DYNAMIC_ALLOCATION         1
-#define configTOTAL_HEAP_SIZE                    ( ( size_t ) ( 12 * 1024 ) )
+#define configTOTAL_HEAP_SIZE                    ( ( size_t ) ( 24 * 1024 ) )
 
 #define configUSE_NEWLIB_REENTRANT               0
 #define configUSE_IDLE_HOOK                      0
@@ -63,6 +63,11 @@
 #define INCLUDE_xTaskGetSchedulerState           1
 #define INCLUDE_xTaskGetCurrentTaskHandle        1
 #define INCLUDE_uxTaskGetStackHighWaterMark      1
+
+/* AVR32 ISRs run on the current task's stack; keep a margin so a transient ISR
+ * frame dipping below the task allocation is reported before the TCB/context
+ * is actually corrupted. */
+#define portSTACK_LIMIT_PADDING                  32
 
 #ifndef __ASSEMBLER__
 #define configASSERT( x ) do { if( ( x ) == 0 ) { for( ;; ) { } } } while( 0 )

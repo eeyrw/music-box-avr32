@@ -21,8 +21,8 @@ void pot_init(void)
 	/* f_ADC = f_PBA / (2 * (PRESCAL + 1)); keep it low for less noise. */
 	uint32_t prescal = (sysclk_get_pba_hz() + 2 * POT_ADC_TARGET_HZ - 1) /
 	                   (2 * POT_ADC_TARGET_HZ) - 1;
-	if (prescal > 0xFF)
-		prescal = 0xFF;
+	if (prescal > 0x3F)
+		prescal = 0x3F;
 	AVR32_ADC.mr = (AVR32_ADC.mr & ~AVR32_ADC_MR_PRESCAL_MASK) |
 	               (prescal << AVR32_ADC_MR_PRESCAL_OFFSET);
 	adc_configure(&AVR32_ADC);

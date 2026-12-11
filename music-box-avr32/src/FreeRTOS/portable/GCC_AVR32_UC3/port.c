@@ -366,26 +366,17 @@ void vPortEndScheduler( void )
 
     __attribute__( ( __noinline__ ) ) static void prvScheduleNextTick( void )
     {
-        uint32_t lCycles, lCount;
+        uint32_t lPeriod = ( configCPU_CLOCK_HZ / configTICK_RATE_HZ );
 
-        lCycles = Get_system_register( AVR32_COMPARE );
-        lCycles += ( configCPU_CLOCK_HZ / configTICK_RATE_HZ );
-
-        /* If lCycles ends up to be 0, make it 1 so that the COMPARE and exception */
-        /* generation feature does not get disabled. */
-        if( 0 == lCycles )
+        if( 0 == lPeriod )
         {
-            lCycles++;
+            lPeriod = 1;
         }
 
-        lCount = Get_system_register( AVR32_COUNT );
-
-        if( lCycles < lCount )
-        { /* We missed a tick, recover for the next. */
-            lCycles += ( configCPU_CLOCK_HZ / configTICK_RATE_HZ );
-        }
-
-        Set_system_register( AVR32_COMPARE, lCycles );
+        /* COUNT is cleared on the compare match, so the next match is exactly
+         * one period later.  Writing COUNT+period would re-add the handler
+         * entry latency on every tick. */
+        Set_system_register( AVR32_COMPARE, lPeriod );
     }
 #else /* if ( configTICK_USE_TC == 0 ) */
     __attribute__( ( __noinline__ ) ) static void prvClearTcInt( void )

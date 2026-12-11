@@ -79,7 +79,7 @@ def main():
         # PCM region (16-bit samples -> swap pairs; 8-bit -> leave)
         if not (zflags & 4):
             start = pcm_off + sample_offset
-            nbytes = sample_len * 2
+            nbytes = (sample_len + 1) * 2   # include the interpolation guard halfword
             for p in range(start, min(start + nbytes, len(data)) - 1, 2):
                 if not done[p] and not done[p + 1]:
                     swap16(data, p)

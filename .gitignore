@@ -1,3 +1,14 @@
 music-box-avr32/Debug
 Release
 .vs
+.venv/
+build_rtos/
+build_stage/
+build_cmake/
+tools/serial.log
+tools/svr_out.txt
+tools/svr_err.txt
+tools/audio_diag/out/
+.commandcode/
+pymcuprog-fork/
+pyedbglib-fork/
