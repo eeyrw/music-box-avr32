@@ -10,6 +10,7 @@ AT32UC3B0512 波表音乐盒 —— 项目文档。
 | [CLOCK_RESEARCH.md](CLOCK_RESEARCH.md) | 时钟研究：I2S(SSC) 采样率 + USB 48 MHz、PLL 约束、晶振选型、19.2 MHz 方案 |
 | [SSC_I2S_NOTES.md](SSC_I2S_NOTES.md) | SSC/I2S：word period、PDCA 通道对齐、UC3B errata |
 | [USB_AUDIO_MIDI_PC_RECORDING.md](USB_AUDIO_MIDI_PC_RECORDING.md) | USB 复合设备（CDC+MIDI+UAC1 麦克风）：描述符审计、实机验证、PC 直录 |
+| [AVR32_FLASH_DEBUG.md](AVR32_FLASH_DEBUG.md) | **AVR32 烧写与调试**：pymcuprog fork、user page、fuses、OCD 断点、协议要点、审计结果 |
 
 ## 快速状态（截至本次整理）
 - 主频 48 MHz（8 MHz 晶振，PLL0 ×6）；复音 `POLY_NUM=24`。

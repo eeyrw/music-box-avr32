@@ -2,6 +2,15 @@
 
 按主题汇总本轮工作。*(Bug 修复 / 功能 / 重构 / 诊断结论)*
 
+## AVR32 烧写 / 调试工具链（pymcuprog + pyedbglib fork）
+- `pyedbglib`：修正 AVR32 READ 为 command version 1；新增 SAB 地址空间/查询辅助、`set_bytes()`、`erase_section()`。
+- `pymcuprog`：完成 AVR32 NVM provider（flash 页擦/写、芯片擦除、校验、reset）与 `at32uc3b0512` 器件模型。
+- 新增 user page 读写/擦除、fuse 读与受保护的 fuse 写路径、逐页 `erase_section`。
+- 新增 `python -m pymcuprog.avr32debug`：halt/run/step、寄存器/系统寄存器、内存、6 个 PC 断点、2 个数据断点（含地址+值）、continue、user page/fuses。
+- 协议要点：AVR32GENERIC、SAB `0x5`（flash `0x80000000`）、BLOCK 小端字↔大端目标内存、FLASHC FCMD `CPB/EP/WP/EUP/WUP`、OCD DC/DS/BWC/BWA/BWD/DINST。
+- 审计：24/24 自动化检查通过；完整固件烧写 + atprogram 独立 verify OK；Monitor Mode 跨会话恢复、值数据断点、GPF31 写/擦均实测通过。
+- 文档：新增 [`AVR32_FLASH_DEBUG.md`](AVR32_FLASH_DEBUG.md)，并归档 `AVR32UC_TRM_32002F.pdf`。
+
 ## 合成器（Synth_avr32.S）
 - 修复上饱和钳位：`mov r5,32768` → `32767`（原先正峰会被存成 −32768）。
 - 修复波表回绕边界：`brhs` → `brhi`（`newPos == len<<8` 时不再越界读到 +1 样本）。

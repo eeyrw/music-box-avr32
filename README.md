@@ -76,12 +76,27 @@ make all -j4          # 注意默认目标是第一个 .o，需显式 all
 
 ## 烧录 / 调试
 
-使用 `atprogram`（AT32 系列，非 `avr32program`）：
+官方工具 `atprogram`（AT32 系列，非 `avr32program`）：
 
 ```powershell
 atprogram -t jtagice3 -i jtag -d AT32UC3B0512 program -f music-box-avr32.hex
 atprogram -t jtagice3 -i jtag -d AT32UC3B0512 reset
 ```
+
+本仓库同时包含 `pymcuprog`/`pyedbglib` fork 的 AVR32 实现，可直接烧写、读写 user page、读 fuses，并提供在线调试 CLI（halt/run/step、寄存器、系统寄存器、6 个 PC 断点、2 个数据断点）：
+
+```powershell
+$env:PYTHONPATH = "pyedbglib-fork;pymcuprog-fork"
+$py = ".venv\Scripts\python.exe"
+
+& $py -c "import sys; from pymcuprog.pymcuprog import main; sys.exit(main())" `
+    write -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32.hex --verify
+
+& $py -m pymcuprog.avr32debug -e "halt; bp set 0x800072c0; continue 3; regs; run"
+```
+
+完整说明（工具用法、协议/OCD 寄存器、断点、user page/fuses、审计结果与注意事项）见
+[`docs/AVR32_FLASH_DEBUG.md`](docs/AVR32_FLASH_DEBUG.md)。
 
 ---
 
