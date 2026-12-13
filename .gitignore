@@ -16,3 +16,6 @@ tools/audio_diag/out/
 pymcuprog-fork/
 pyedbglib-fork/
 tools/mic_test.wav
+
+__pycache__/
+*.pyc
