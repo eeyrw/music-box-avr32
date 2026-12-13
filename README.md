@@ -1,11 +1,12 @@
 # Music Box · AVR32 波表音乐盒
 
-AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 调试串口 + USB-MIDI + UAC1 麦克风采集预音量为单声道，采样率 32609 Hz）。
+AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 调试串口 + USB-MIDI + UAC1 麦克风采集预音量为单声道，采样率 32000 Hz）。
 
-`AT32UC3B0512 · 48 MHz · 24 声部 · FreeRTOS · I2S 32.6 kHz · USB CDC+MIDI+UAC1 · MIT`
+`AT32UC3B0512 · 51.2 MHz · 24 声部 · FreeRTOS · I2S 32.0 kHz · USB CDC+MIDI+UAC1 · MIT`
 
-> 当前为 **v1**（8 MHz 晶振）。Rev2 硬件将换 19.2 MHz 晶振 → 精确 32000 Hz，见
-> `docs/CLOCK_RESEARCH.md` §11。
+> 当前硬件为 **Rev2（19.2 MHz 晶振）**：PLL0 = 51.2 MHz → SSC 精确 32000 Hz，
+> PLL1 = 48 MHz → USB 精确全速。8 MHz 的 Rev1 方案已不再使用，见
+> `docs/CLOCK_RESEARCH.md` §7/§11。
 
 ---
 
@@ -16,7 +17,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 - **RTOS**：FreeRTOS，音频任务优先级 4（最高），按键/LED 3，Player/控制 2；PDCA 半块中断唤醒音频任务。
 - **输出**：SSC I2S 主机，PDCA 双缓冲（2×256 帧 = 8 ms/半块），TF 帧对齐启动。
 - **输入/控制**：3 个用户按键（去抖 + 短按/长按）、电位器音量（ADC + IIR）、两路 PWM LED（INDICATOR VU / STATUS 状态）。
-- **USB**：CDC + MIDI + UAC1 麦克风复合；麦克风声明 **32609 Hz**、1:1 不重采样、每帧 32/33 样本并用 PI 水位补偿吸收时钟漂移。
+- **USB**：CDC + MIDI + UAC1 麦克风复合；麦克风声明 **32000 Hz**、**Asynchronous 等时 IN**（`bmAttributes=0x05`，无反馈端点），`wMaxPacketSize=66`。I2S 与 USB SOF 独立，packetizer 每帧按环形缓冲水位发送 31/32/33 个样本（正常 32），由主机适应设备时钟。
 
 ---
 
@@ -84,11 +85,19 @@ ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=..
 
 其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
 
+CDC 调试串口发送单字符 `C` 会返回三行，第三行专门报告 UAC1 异步采集状态：
+
+```
+UAC drop=0 under=0 pkt=8005 epfail=0 lvl=1147 en=6 p31=278 p32=7509 p33=219
+```
+
+`p31/p32/p33` 是 31/32/33 样本包的数量，可据此确认 Asynchronous 端点确实在按实际样本数发包；`epfail` 是等时 IN 提交失败次数（预提交机制下应长期为 0）。
+
 ---
 
 ## 已知问题 / 路线
 
-- **Rev1 时钟偏差**：8 MHz 晶振下 SSC 无法整数得到 32000（实际 ≈32609 Hz）。USB 麦克风声明 32609、1:1 不重采样，并用 32/33 + PI 吸收漂移；长录仍可能有极轻微欠载。**Rev2 换 19.2 MHz 晶振 → 精确 32000**（`docs/CLOCK_RESEARCH.md` §11）。
+- **时钟**：Rev2 使用 19.2 MHz 晶振，PLL0 8/3 = 51.2 MHz、SSC DIV=25 → 精确 32000 Hz；PLL1 5/2 = 48 MHz → USB。UAC1 采用 Asynchronous IN，packetizer 的 31/32/33 样本帧只用于吸收主机 SOF 与 I2S 的 ppm 级漂移，正常情况下以 32 样本/帧为主。
 - **偷音咔哒**：并发声部超过 `POLY_NUM` 时轮询抢占仍在发声的声部会有台阶；系统性修复（交叉淡出）暂缓。
 
 ---
@@ -99,9 +108,12 @@ ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=..
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 当前软件结构、FreeRTOS 任务、音频/USB 数据流、PDCA/SSC、诊断 |
 | [docs/CLOCK_RESEARCH.md](docs/CLOCK_RESEARCH.md) | 时钟/I2S 采样率/PLL 约束、19.2 MHz Rev2 方案 |
-| [docs/USB_AUDIO_MIDI_PC_RECORDING.md](docs/USB_AUDIO_MIDI_PC_RECORDING.md) | USB 复合设备描述符、32609 方案、实机验证 |
+| [docs/USB_AUDIO_MIDI_PC_RECORDING.md](docs/USB_AUDIO_MIDI_PC_RECORDING.md) | USB 复合设备描述符、32000 Hz 异步采集、实机验证 |
 | [docs/SSC_I2S_NOTES.md](docs/SSC_I2S_NOTES.md) | SSC/I2S word period、PDCA 对齐、UC3B errata |
-| [docs/AVR32_FLASH_DEBUG.md](docs/AVR32_FLASH_DEBUG.md) | 烧写与调试（pymcuprog fork） |
+| [docs/AVR32_FLASH_DEBUG.md](docs/AVR32_FLASH_DEBUG.md) | 烧写与调试（pymcuprog fork、GDB server） |
+| [docs/FREERTOS_PORT_AVR32.md](docs/FREERTOS_PORT_AVR32.md) | FreeRTOS AVR32 移植笔记（AVR32A 栈帧、tick、GDB 验证、AVR32 独有坑） |
+| [docs/experiments/clock_drift_30min/README.md](docs/experiments/clock_drift_30min/README.md) | 30 分钟 USB 时钟漂移实验（报告 + CSV + 原始日志） |
+| [docs/UAC_Review.md](docs/UAC_Review.md) | USB Audio 描述符与 Audio Streaming 审计 |
 | [docs/AUDIT_FINDINGS.md](docs/AUDIT_FINDINGS.md) | 历次审计结论与修复记录 |
 
 ## License

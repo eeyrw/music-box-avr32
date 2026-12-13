@@ -27,7 +27,7 @@ Status: **记录一笔，暂不改**（用户另一个任务在研究烧写，�
 
 ## 其他已确认（不改）
 
-- FWS=1 @48 MHz 正确（`flashc_set_bus_freq` 先于 `MCSEL` 切换）。
+- FWS=1 @51.2 MHz 正确（`flashc_set_bus_freq(sysclk_get_cpu_hz())` 先于切换 PLL0 源）。
 - `--gc-sections` 丢弃了 `flashc` 的写/擦路径（当前无 flash 任务）；新增烧写代码时需调用
   `flashc_clear_page_buffer`→32-bit 写入→`flashc_write_page`/`flashc_memset64`，
   目标 ≥ 0x800184F8（或方向 B 下 ≥ 0x8001A4F8），并按页（512 B）对齐。

@@ -1,6 +1,6 @@
 # 架构说明
 
-> 器件：AT32UC3B0512（512 KB Flash / 96 KB SRAM），8 MHz 晶振，CPU/PBA 48 MHz，FreeRTOS。
+> 器件：AT32UC3B0512（512 KB Flash / 96 KB SRAM），19.2 MHz 晶振，CPU/PBA 51.2 MHz，FreeRTOS。
 > 本文描述**当前 v1**的结构。专题见 `CLOCK_RESEARCH.md`、`SSC_I2S_NOTES.md`、`USB_AUDIO_MIDI_PC_RECORDING.md`、`AVR32_FLASH_DEBUG.md`。
 
 ---

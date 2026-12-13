@@ -3,6 +3,12 @@
 > 目标器件：AT32UC3B0512（AVR32 UC3B，Full-Speed USB 2.0 Device）
 > 现有音频：软件波表合成 → SSC(I2S) 32 kHz/16-bit 立体声 → 外部 I2S DAC/功放
 > 本文基于数据手册、DFP 头文件、以及 Microchip 应用笔记 AVR32716（UC3 USB Audio Class）整理。
+>
+> **2026-12 当前实现更新**：硬件已改为 **19.2 MHz 晶振**（Rev2）。PLL0 = 51.2 MHz、
+> SSC DIV=25 → **精确 32000 Hz**；PLL1 = 48 MHz → USB。8 MHz/32609 Hz 的分析仅作历史参考。
+> UAC1 端点现为 **Asynchronous**（`bmAttributes=0x05`），`wMaxPacketSize=66`，无反馈端点；
+> packetizer 按环形缓冲水位发 31/32/33 样本（正常 32）。详见 `docs/UAC_Review.md` 与
+> `docs/AUDIT_FINDINGS.md` 的 Round-5 记录。
 
 ---
 
@@ -53,7 +59,7 @@ ASF 路径（3.x）：`common/services/usb/class/audio/device/...` + 示例
 
 AVR32716 明确指出并处理了这些点：
 
-1. **UC3 不能把 DAC 时钟锁到 USB 的 1 ms SOF**（不能做 synchronous 端点），只能用 **adaptive** 同步。
+1. **UC3 不能把 DAC 时钟锁到 USB 的 1 ms SOF**（不能做 synchronous 端点）。历史方案曾用 adaptive；当前 Rev2 采用更符合独立 I2S 时钟的 **asynchronous** IN。
 2. 音频数据是**等时传输**，对时钟误差极敏感（最小瑕疵都能听出）。
 3. 数据率匹配有四种方法：
    - **Method A：插入/删除样本**（最简单、RAM/CPU 少；100 ppm 误差约每 208 ms 补/删一个样本）。
@@ -264,10 +270,10 @@ USB 等时 IN 若**声明 32000**，而实际产率是 32608 Hz：
 - 已加字符串描述符：Manufacturer / Product / Serial（设备描述符 iManufacturer/iProduct/iSerialNumber=1/2/3）。
 
 ### M3 — USB Audio (UAC1 麦克风直录)：完成 ✅
-- 新增自写 UAC1 采集类：`class/audio/device/{udi_audio.h,udi_audio.c}`（AudioControl + AudioStreaming，单个等时 IN EP6，**无反馈端点**，adaptive）。
-- 设备端每 SOF 从环形缓冲取 32/33 帧（按水位微调），发到 EP6。
+- 新增自写 UAC1 采集类：`class/audio/device/{udi_audio.h,udi_audio.c}`（AudioControl + AudioStreaming，单个等时 IN EP6，**无反馈端点**，**asynchronous**）。
+- 设备端每 SOF 从环形缓冲取 31/32/33 帧（正常 32，按水位 PI 微调），发到 EP6；一个包在飞时预提交下一个包，避免 IN token 时无数据。
 - `SynthAsmFrame` 每填好半缓冲即 `udi_audio_capture_write(半缓冲, 256 帧)` 送入采集环形缓冲。
-- 采样率 32000 / 16-bit / **单声道(mono, 1ch)**；`bmAttributes=0x09`（iso + **adaptive**，无反馈端点），`bSynchAddress=0`；端点描述符为 9 字节（含 `bRefresh`/`bSynchAddress`）；合成器立体声在类内下混为 mono，每包 32/33 个 mono 样本（wMaxPacketSize=66）。
+- 采样率 32000 / 16-bit / **单声道(mono, 1ch)**；`bmAttributes=0x05`（iso + **asynchronous**，无反馈端点），`bSynchAddress=0`；端点描述符为 9 字节（含 `bRefresh`/`bSynchAddress`）；合成器立体声在类内下混为 mono，每包 31/32/33 个 mono 样本（`wMaxPacketSize=66`）。
 
 ### M4 — 三合一复合：完成 ✅（直接以复合形式实现）
 - 复合描述符 `class/composite/udi_composite_desc.c` 现含 6 接口 / 6 端点：

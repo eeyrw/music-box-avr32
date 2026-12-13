@@ -1,0 +1,15 @@
+clock_drift experiment
+csv: tools/audio_diag/out/clock_drift_30min.csv
+duration_s: 1800.430
+samples: pkt=1800132 p31=45764 p32=1689946 p33=64422
+total_samples: 57622882
+net_extra_samples (p33-p31): +18658
+net_extra_per_hour: +37307.09
+p31_per_hour: 91506.1  p33_per_hour: 128813.2
+average_samples_per_frame: 32.010365
+drift_vs_32_samples_per_frame_ppm: +323.900
+host_SOF_hz_from_wallclock: 999.834433
+host_SOF_if_board_is_exactly_32000Hz: 999.676205
+board_rate_if_host_is_exactly_1000Hz: 32010.364795
+final ring level: 1113
+drop=0 under=0 epfail=0 en=17

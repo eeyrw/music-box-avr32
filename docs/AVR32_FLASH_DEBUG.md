@@ -154,7 +154,7 @@ User page 写入会**擦除并重写整个 512 字节页**；使用 `-o` 做部�
 | `reg get <n>` / `reg set <n> <value>` | 读/写单个寄存器 |
 | `sysreg get <n>` / `sysreg set <n> <value>` | 读/写系统寄存器 |
 | `mem read <addr> <len>` | 按 32 位块读取内存并 hexdump |
-| `mem write <addr> <bytes...>` | 按 32 位块写内存（长度必须是 4 的倍数） |
+| `mem write <addr> <hexbytes...>` | 按 32 位块写内存（长度必须是 4 的倍数；字节默认按十六进制解析） |
 | `bp list` / `bp set <addr> [slot]` / `bp clear <slot|all>` | 6 个 PC 硬件断点 |
 | `dbp list` / `dbp set <addr> [value|none] [slot] [read|write|any]` / `dbp clear <slot|all>` | 2 个数据断点 |
 | `continue [timeout]` | 继续运行并等待断点/单步命中 |
@@ -273,9 +273,29 @@ detach
 
 Linux：
 
-- 安装 `libhidapi-hidraw0`、`libusb-1.0-0`，在 Linux venv 里 `pip install hidapi pyedbglib`，并加 udev 规则：
+- 安装 `libhidapi-hidraw0`、`libusb-1.0-0`，并加 udev 规则：
   `SUBSYSTEM=="usb", ATTRS{idVendor}=="03eb", ATTRS{idProduct}=="2140", MODE="0666"`。
-- 用 `embecosm/avr32-binutils-gdb` 的 `avr32-gdb-6.7` 分支构建的 `avr32-elf-gdb`；GDB 命令与上面相同。server 本身是纯 Python + hidapi，Windows 已实机验证，Linux 未实机验证。
+- **不要复用仓库里的 Windows `.venv`**，Linux 下新建自己的虚拟环境：
+
+  ```bash
+  python3 -m venv .venv-linux
+  .venv-linux/bin/pip install appdirs pyusb hidapi intelhex pyyaml pyserial
+  ```
+
+  然后：
+
+  ```bash
+  PYTHONPATH=pyedbglib-fork:pymcuprog-fork \
+    .venv-linux/bin/python -m pymcuprog.avr32debug \
+    -t jtagice3 -d at32uc3b0512 -c 1M -e "info; halt; regs; run"
+  ```
+
+- 用 `embecosm/avr32-binutils-gdb` 的 `avr32-gdb-6.7` 分支构建的 `avr32-elf-gdb`
+  （本工具链自带 `avr32-gdb` 即可）；GDB 命令与上面相同。
+- **Linux 已实机验证**（2026-12）：`avr32debug` 的 `info/halt/regs/status/run/mem read/mem write`、
+  GDB server 的 `target remote`、`info registers`、`p/x`、`x`、`break`、`stepi`、
+  `set $rN`、`set {char/short/int}`、`watch`、`Ctrl-C`、`detach` 全部通过。
+  `set target-async on` 不被该 GDB 支持；要中断 `continue` 可对 GDB 进程发 SIGINT。
 
 ## 5. 实现要点（供维护者参考）
 
@@ -462,6 +482,9 @@ JTAGICE3 的 USB PID 是 `0x2140`，FW 3.x 起才实现本文协议；本项目�
 - `AVR32_CMD_ERASE_SECTION` 在本板固件上不可用；`erase_section` 使用逐页 `EP`。
 - `mem write` 是 BLOCK 内存写（RAM/SRAM），**不是** flash 编程；烧写 flash 请使用 `pymcuprog write -f *.hex`。
 - `mem read`/`mem write` 的字节是**目标内存顺序**（AVR32 大端）；把 4 字节解释成整数请用 big-endian。
+- `mem write` 的字节值默认按**十六进制**解析（与 `mem read` 的 hexdump 一致）；
+  需要十进制时写 `0d11`。例如 `mem write 0x31c0 11 22 33 44` 写入
+  `11 22 33 44`，而不是 `0B 16 21 2C`。
 - BLOCK 单次请求按工具报告的 `2^AVR32_USB_MAX_READ/WRITE` 分块（上限 1 KiB）；不要绕过 provider 直接发 4 KiB READ，否则可能卡死 HID endpoint。
 - HID endpoint 被卡住后，`hid.write` 会失败，HID 命令（包括 housekeeping 复位）发不进去；此时只能做 USB 级别的重新枚举。见 5.5。
 - Software breakpoint / instruction replacement 未实现；CLI 使用硬件断点。

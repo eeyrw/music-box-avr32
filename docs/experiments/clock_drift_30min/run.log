@@ -1,0 +1,80 @@
+pre-stream pkt=11425 en=16
+ALSA: arecord -D hw:1,0 -f S16_LE -r 32000 -c 1 -t raw -d 1920 /dev/null
+baseline pkt=704 p31=0 p32=635 p33=69 en=17 lvl=1211
+t=   30.2s pkt=  30906 p31=   746 p33=  1204 net=  +458 lvl=1014 drop=0 under=0 epfail=0
+t=   60.4s pkt=  61109 p31=  1529 p33=  2303 net=  +774 lvl=1114 drop=0 under=0 epfail=0
+t=   90.6s pkt=  91311 p31=  2293 p33=  3366 net= +1073 lvl=1007 drop=0 under=0 epfail=0
+t=  120.8s pkt= 121514 p31=  3084 p33=  4463 net= +1379 lvl=1117 drop=0 under=0 epfail=0
+t=  151.0s pkt= 151715 p31=  3846 p33=  5559 net= +1713 lvl=1007 drop=0 under=0 epfail=0
+t=  181.2s pkt= 181918 p31=  4626 p33=  6640 net= +2014 lvl=1122 drop=0 under=0 epfail=0
+t=  211.5s pkt= 212119 p31=  5398 p33=  7746 net= +2348 lvl=1012 drop=0 under=0 epfail=0
+t=  241.7s pkt= 242323 p31=  6153 p33=  8793 net= +2640 lvl=1104 drop=0 under=0 epfail=0
+t=  271.9s pkt= 272523 p31=  6935 p33=  9877 net= +2942 lvl=1058 drop=0 under=0 epfail=0
+t=  302.1s pkt= 302727 p31=  7697 p33= 10975 net= +3278 lvl=1106 drop=0 under=0 epfail=0
+t=  332.3s pkt= 332927 p31=  8471 p33= 12027 net= +3556 lvl=1084 drop=0 under=0 epfail=0
+t=  362.5s pkt= 363131 p31=  9270 p33= 13140 net= +3870 lvl=1154 drop=0 under=0 epfail=0
+t=  392.7s pkt= 393332 p31= 10027 p33= 14221 net= +4194 lvl=1054 drop=0 under=0 epfail=0
+t=  422.9s pkt= 423536 p31= 10809 p33= 15332 net= +4523 lvl=1109 drop=0 under=0 epfail=0
+t=  453.1s pkt= 453735 p31= 11574 p33= 16388 net= +4814 lvl=1106 drop=0 under=0 epfail=0
+t=  483.3s pkt= 483937 p31= 12370 p33= 17494 net= +5124 lvl= 988 drop=0 under=0 epfail=0
+t=  513.5s pkt= 514139 p31= 13125 p33= 18571 net= +5446 lvl=1114 drop=0 under=0 epfail=0
+t=  543.7s pkt= 544341 p31= 13877 p33= 19623 net= +5746 lvl=1006 drop=0 under=0 epfail=0
+t=  573.9s pkt= 574543 p31= 14659 p33= 20711 net= +6052 lvl=1148 drop=0 under=0 epfail=0
+t=  604.2s pkt= 604745 p31= 15389 p33= 21771 net= +6382 lvl=1010 drop=0 under=0 epfail=0
+t=  634.4s pkt= 634948 p31= 16146 p33= 22832 net= +6686 lvl=1122 drop=0 under=0 epfail=0
+t=  664.6s pkt= 665150 p31= 16910 p33= 23937 net= +7027 lvl= 973 drop=0 under=0 epfail=0
+t=  694.8s pkt= 695353 p31= 17681 p33= 24986 net= +7305 lvl=1111 drop=0 under=0 epfail=0
+t=  725.0s pkt= 725554 p31= 18444 p33= 26059 net= +7615 lvl=1025 drop=0 under=0 epfail=0
+t=  755.2s pkt= 755758 p31= 19193 p33= 27110 net= +7917 lvl=1107 drop=0 under=0 epfail=0
+t=  785.4s pkt= 785958 p31= 19962 p33= 28188 net= +8226 lvl=1054 drop=0 under=0 epfail=0
+t=  815.6s pkt= 816161 p31= 20701 p33= 29291 net= +8590 lvl=1106 drop=0 under=0 epfail=0
+t=  845.8s pkt= 846362 p31= 21485 p33= 30353 net= +8868 lvl=1052 drop=0 under=0 epfail=0
+t=  876.0s pkt= 876566 p31= 22259 p33= 31449 net= +9190 lvl=1114 drop=0 under=0 epfail=0
+t=  906.2s pkt= 906766 p31= 23020 p33= 32511 net= +9491 lvl=1069 drop=0 under=0 epfail=0
+t=  936.4s pkt= 936971 p31= 23787 p33= 33578 net= +9791 lvl=1121 drop=0 under=0 epfail=0
+t=  966.6s pkt= 967170 p31= 24550 p33= 34659 net=+10109 lvl=1091 drop=0 under=0 epfail=0
+t=  996.9s pkt= 997375 p31= 25326 p33= 35747 net=+10421 lvl=1131 drop=0 under=0 epfail=0
+t= 1027.1s pkt=1027575 p31= 26068 p33= 36838 net=+10770 lvl=1038 drop=0 under=0 epfail=0
+t= 1057.3s pkt=1057780 p31= 26860 p33= 37911 net=+11051 lvl=1109 drop=0 under=0 epfail=0
+t= 1087.5s pkt=1087979 p31= 27644 p33= 39004 net=+11360 lvl=1088 drop=0 under=0 epfail=0
+t= 1117.7s pkt=1118184 p31= 28388 p33= 40060 net=+11672 lvl=1128 drop=0 under=0 epfail=0
+t= 1147.9s pkt=1148384 p31= 29158 p33= 41130 net=+11972 lvl=1084 drop=0 under=0 epfail=0
+t= 1178.1s pkt=1178588 p31= 29935 p33= 42227 net=+12292 lvl=1148 drop=0 under=0 epfail=0
+t= 1208.3s pkt=1208788 p31= 30683 p33= 43289 net=+12606 lvl=1090 drop=0 under=0 epfail=0
+t= 1238.5s pkt=1238993 p31= 31427 p33= 44369 net=+12942 lvl=1106 drop=0 under=0 epfail=0
+t= 1268.7s pkt=1269192 p31= 32204 p33= 45432 net=+13228 lvl=1108 drop=0 under=0 epfail=0
+t= 1298.9s pkt=1299394 p31= 32974 p33= 46510 net=+13536 lvl= 992 drop=0 under=0 epfail=0
+t= 1329.1s pkt=1329596 p31= 33715 p33= 47587 net=+13872 lvl=1104 drop=0 under=0 epfail=0
+t= 1359.3s pkt=1359799 p31= 34488 p33= 48641 net=+14153 lvl= 983 drop=0 under=0 epfail=0
+t= 1389.6s pkt=1390001 p31= 35264 p33= 49732 net=+14468 lvl=1116 drop=0 under=0 epfail=0
+t= 1419.8s pkt=1420203 p31= 36031 p33= 50814 net=+14783 lvl= 993 drop=0 under=0 epfail=0
+t= 1450.0s pkt=1450405 p31= 36754 p33= 51875 net=+15121 lvl=1103 drop=0 under=0 epfail=0
+t= 1480.2s pkt=1480607 p31= 37520 p33= 52941 net=+15421 lvl= 995 drop=0 under=0 epfail=0
+t= 1510.4s pkt=1510810 p31= 38311 p33= 54021 net=+15710 lvl=1122 drop=0 under=0 epfail=0
+t= 1540.6s pkt=1541016 p31= 39097 p33= 55144 net=+16047 lvl=1105 drop=0 under=0 epfail=0
+t= 1570.8s pkt=1571224 p31= 39867 p33= 56196 net=+16329 lvl=1079 drop=0 under=0 epfail=0
+t= 1601.0s pkt=1601433 p31= 40647 p33= 57292 net=+16645 lvl= 987 drop=0 under=0 epfail=0
+t= 1631.2s pkt=1631642 p31= 41396 p33= 58372 net=+16976 lvl=1136 drop=0 under=0 epfail=0
+t= 1661.4s pkt=1661849 p31= 42173 p33= 59468 net=+17295 lvl=1105 drop=0 under=0 epfail=0
+t= 1691.6s pkt=1692057 p31= 42965 p33= 60575 net=+17610 lvl=1046 drop=0 under=0 epfail=0
+t= 1721.8s pkt=1722265 p31= 43746 p33= 61634 net=+17888 lvl=1024 drop=0 under=0 epfail=0
+t= 1752.1s pkt=1752472 p31= 44518 p33= 62744 net=+18226 lvl= 974 drop=0 under=0 epfail=0
+t= 1782.3s pkt=1782679 p31= 45290 p33= 63808 net=+18518 lvl= 970 drop=0 under=0 epfail=0
+t= 1800.2s pkt=1800628 p31= 45750 p33= 64491 net=+18741 lvl=1099 drop=0 under=0 epfail=0
+SUMMARY_BEGIN
+clock_drift experiment
+csv: tools/audio_diag/out/clock_drift_30min.csv
+duration_s: 1800.430
+samples: pkt=1800132 p31=45764 p32=1689946 p33=64422
+total_samples: 57622882
+net_extra_samples (p33-p31): +18658
+net_extra_per_hour: +37307.09
+p31_per_hour: 91506.1  p33_per_hour: 128813.2
+average_samples_per_frame: 32.010365
+drift_vs_32_samples_per_frame_ppm: +323.900
+host_SOF_hz_from_wallclock: 999.834433
+host_SOF_if_board_is_exactly_32000Hz: 999.676205
+board_rate_if_host_is_exactly_1000Hz: 32010.364795
+final ring level: 1113
+drop=0 under=0 epfail=0 en=17
+SUMMARY_END
