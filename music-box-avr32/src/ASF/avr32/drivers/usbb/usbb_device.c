@@ -855,10 +855,12 @@ bool udd_ep_alloc(udd_ep_id_t ep, uint8_t bmAttributes,
 		return false;
 	}
 
-	// Check if endpoint size is 8,16,32,64,128,256,512 or 1023
-	Assert(MaxEndpointSize < 1024);
-	Assert((MaxEndpointSize == 1023) || !(MaxEndpointSize & (MaxEndpointSize - 1)));
+	// The USB descriptor may declare a non-power-of-two iso max packet size
+	// (e.g. 66 bytes = 33 mono samples).  The controller's EPSIZE field only
+	// encodes 8,16,32,64,128,256,512,1023, so udd_format_endpoint_size()
+	// rounds up to the next available bank size.  Do not reject such sizes.
 	Assert(MaxEndpointSize >= 8);
+	Assert(MaxEndpointSize <= 1023);
 
 	// Set configuration of new endpoint
 	udd_configure_endpoint(ep, bmAttributes, (b_dir_in ? 1 : 0),

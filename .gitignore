@@ -2,9 +2,12 @@ music-box-avr32/Debug
 Release
 .vs
 .venv/
+.venv-linux/
 build_rtos/
 build_stage/
 build_cmake/
+build_linux/
+build_linux_cmake/
 tools/serial.log
 tools/svr_out.txt
 tools/svr_err.txt

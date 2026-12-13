@@ -3,17 +3,25 @@
  *
  * \brief USB Audio (UAC1 microphone capture) interface - MONO (1 channel).
  *
- * Isochronous IN, adaptive: locked to the 1 ms SOF, exactly 32 samples/frame.
- * The fractional read pointer converts the SSC's ~32609 Hz to the host's
- * 32000 Hz, so no 33-sample (adaptive overrun) frames are ever sent.
+ * Isochronous IN, Asynchronous (descriptor bmAttributes = 0x05): the SSC/I2S
+ * sample clock runs independently of the 1 ms USB SOF, so the device supplies
+ * samples at its own rate and the host adapts to the observed packet sizes.
+ * 32000 Hz nominal; the packetizer normally sends 32 mono samples (64 bytes)
+ * per frame.
  *
- * The jitter buffer must be several producer blocks deep: the audio task writes
- * 256 mono samples in one burst every ~7.85 ms (one PDCA half-block). A 1024
- * slot ring with a 512 target keeps the sawtooth far from both the full and the
- * catch-up thresholds, so a late block no longer causes a discard.
+ * The jitter buffer is several producer blocks deep: the audio task writes
+ * 256 mono samples in one burst every 8 ms (one PDCA half-block). A 2048-slot
+ * ring with a 1024-slot target keeps the sawtooth far from the full and the
+ * underrun thresholds. A slow PI loop on the ring level nudges the read phase
+ * by at most +/-100 per-mille, which produces the occasional 31- or 33-sample
+ * frame and absorbs the residual device/host clock drift (ppm level now that
+ * the 19.2 MHz crystal gives an exact 32.000 kHz SSC and 48.000 MHz USB).
  *
- * A frame is only removed from the ring after udd_ep_run() accepts it; a failed
- * submit leaves the samples in place for the next SOF.
+ * wMaxPacketSize is 66 bytes (33 samples), the true worst case; a 33-sample
+ * frame must never exceed it.  Each frame is copied into one of two packet
+ * buffers and consumed from the ring.  If udd_ep_run() is temporarily busy,
+ * the packet stays pending and is submitted from tx_done() as soon as the
+ * previous bank is free; samples are never dropped or duplicated.
  */
 
 #include "conf_usb.h"
@@ -27,9 +35,9 @@
 #define AUD_RING_MASK      (AUD_RING_SAMPLES - 1)
 #define AUD_RING_TARGET    1024           /* ~32 ms latency (feedback target) */
 
-#define AUD_SAMPLES_FRAME  32             /* base samples/frame */
-#define AUD_MAX_PKT_SAMP   33             /* matches wMaxPacketSize 66 */
-#define AUD_FRAC_STEP      609            /* (32609-32000): extra samples per 1000 frames */
+#define AUD_SAMPLES_FRAME  32             /* nominal 32 mono samples/frame */
+#define AUD_MAX_PKT_SAMP   33             /* matches wMaxPacketSize 66 bytes */
+#define AUD_FRAC_STEP      0              /* 32000/32000: no extra sample */
 #define AUD_DRIFT_GAIN_SHIFT 3            /* ring-level error >> this = per-mille nudge */
 #define AUD_DRIFT_NUDGE_MAX  100          /* max +/- per-mille; yields 31/33-sample frames */
 
@@ -43,10 +51,17 @@ static int16_t  aud_last = 0;             /* held on momentary underflow */
 static volatile bool aud_streaming = false;
 static volatile uint32_t aud_gen = 0;     /* bumped on every stream restart */
 
+/* One packet in flight + one prepared packet (the UDD supports a single job
+ * per endpoint, so the second buffer is submitted from tx_done, i.e. as soon
+ * as the previous bank is free).  This is the pre-submit scheme required by
+ * isochronous IN: the host's next IN token must always find a packet armed. */
 #define AUD_TX_DEPTH 2
+#define AUD_PKT_NONE 0xFF
 COMPILER_WORD_ALIGNED static uint8_t aud_pkt[AUD_TX_DEPTH][AUD_MAX_PKT_SAMP * 2];
 static volatile uint8_t aud_tx_inflight = 0;
 static volatile uint8_t aud_pkt_idx = 0;
+static volatile uint8_t aud_pending_idx = AUD_PKT_NONE;
+static volatile uint16_t aud_pending_len = 0;
 static volatile uint8_t aud_alt = 0;
 static volatile uint32_t aud_sofs = 0;
 
@@ -56,6 +71,9 @@ static volatile uint32_t aud_packets = 0;
 static volatile uint32_t aud_ep_fail = 0;
 static volatile uint32_t aud_enables = 0;
 static volatile uint32_t aud_written = 0;  /* total samples accepted from the audio task */
+static volatile uint32_t aud_pkt31 = 0;    /* asynchronous packet-size distribution */
+static volatile uint32_t aud_pkt32 = 0;
+static volatile uint32_t aud_pkt33 = 0;
 
 /* ---------------- AudioControl interface (no endpoints) ----------------- */
 static bool udi_audio_ac_enable(void) { return true; }
@@ -91,6 +109,14 @@ void udi_audio_capture_stats(uint32_t *drops, uint32_t *underruns,
 	if (ep_fail)   *ep_fail = aud_ep_fail;
 	if (level)     *level = (uint16_t)(aud_head - aud_tail);
 	if (enables)   *enables = aud_enables;
+}
+
+void udi_audio_capture_pkt_stats(uint32_t *pkt31, uint32_t *pkt32,
+                                 uint32_t *pkt33)
+{
+	if (pkt31) *pkt31 = aud_pkt31;
+	if (pkt32) *pkt32 = aud_pkt32;
+	if (pkt33) *pkt33 = aud_pkt33;
 }
 
 uint32_t udi_audio_capture_sofs(void)
@@ -136,16 +162,44 @@ uint32_t udi_audio_capture_write(const int16_t *frames, uint32_t nb_frames)
 	return n;
 }
 
+static void udi_audio_tx_done(udd_ep_status_t status, iram_size_t n,
+                              udd_ep_id_t ep);
+
+static void udi_audio_submit_pending(void)
+{
+	uint8_t idx;
+
+	if (aud_tx_inflight)
+		return;                 /* one UDD job at a time */
+	idx = aud_pending_idx;
+	if (idx == AUD_PKT_NONE)
+		return;
+
+	aud_tx_inflight = 1;
+	if (!udd_ep_run(UDI_AUDIO_EP_IN, false, aud_pkt[idx], aud_pending_len,
+			udi_audio_tx_done)) {
+		aud_tx_inflight = 0;
+		aud_ep_fail++;
+		return;                 /* keep it pending; retry on next SOF/tx_done */
+	}
+	aud_pending_idx = AUD_PKT_NONE;
+	aud_pkt_idx = idx ^ 1;
+	aud_packets++;
+}
+
 static void udi_audio_tx_done(udd_ep_status_t status, iram_size_t n, udd_ep_id_t ep)
 {
-	(void)status; (void)n; (void)ep;
-	if (aud_tx_inflight) aud_tx_inflight--;
+	(void)n; (void)ep;
+	aud_tx_inflight = 0;
+	if (status != UDD_EP_TRANSFER_ABORT)
+		udi_audio_submit_pending();   /* arm the next frame immediately */
 }
 
 /* Build one packet from the ring at sample position q; returns the new q.
- * 1:1 (no resampling): the stream runs at the SSC's real ~32609 Hz, which the
- * descriptor declares, so the host adapts. The ring globals are not advanced
- * here, so a failed submit loses nothing. */
+ * 1:1 (no resampling): the stream runs at the SSC's 32000 Hz nominal rate and
+ * the asynchronous host adapts to the observed packet sizes.  The caller
+ * commits q/aud_tail only after the packet has been copied here; a delayed
+ * submit is handled by the pending-buffer state machine. */
 static uint32_t udi_audio_fill_pkt(uint32_t q, uint32_t nsamples, uint8_t *pkt)
 {
 	uint32_t i;
@@ -168,11 +222,11 @@ static uint32_t udi_audio_fill_pkt(uint32_t q, uint32_t nsamples, uint8_t *pkt)
 	return q;
 }
 
-/* Called at each SOF: 1:1 at the SSC's real ~32609 Hz (declared, no resampling).
- * The phase moves 32.609 samples per frame on average; a proportional term on
- * the ring level nudges that up or down so the occasional 33- or 31-sample
- * frame adds/drops one sample and absorbs long-term device/host clock drift
- * (Method A). Level error 0 -> exactly the declared rate. */
+/* Called at each SOF: 1:1 at the SSC's 32000 Hz nominal rate (no resampling).
+ * The phase normally moves exactly 32 samples per frame; the PI term on the
+ * ring level nudges it up or down so an occasional 33- or 31-sample frame
+ * adds/drops one sample and absorbs the residual ppm-level device/host clock
+ * drift plus scheduling jitter. Level error 0 -> exactly 32 samples/frame. */
 static void udi_audio_as_sof(void)
 {
 	uint32_t q, nsamp;
@@ -181,8 +235,14 @@ static void udi_audio_as_sof(void)
 	uint8_t idx;
 
 	aud_sofs++;
-	if (aud_alt != 1 || aud_tx_inflight >= AUD_TX_DEPTH)
+	if (aud_alt != 1)
 		return;
+	if (aud_pending_idx != AUD_PKT_NONE) {
+		/* The previous packet is still waiting for the endpoint bank.
+		 * Arm it if possible instead of overwriting its samples. */
+		udi_audio_submit_pending();
+		return;
+	}
 
 	lvl = (uint16_t)(aud_head - aud_tail);
 	err = (int32_t)lvl - AUD_RING_TARGET;
@@ -201,25 +261,24 @@ static void udi_audio_as_sof(void)
 	if (aud_frac >= 1000) {                 /* one extra sample */
 		aud_frac -= 1000;
 		nsamp = 33;
+		aud_pkt33++;
 	} else if (aud_frac < 0) {              /* one fewer sample */
 		aud_frac += 1000;
 		nsamp = 31;
+		aud_pkt31++;
+	} else {
+		aud_pkt32++;
 	}
 
 	idx = aud_pkt_idx;
 	q = udi_audio_fill_pkt(aud_read_q, nsamp, aud_pkt[idx]);
-
-	aud_tx_inflight++;
-	if (!udd_ep_run(UDI_AUDIO_EP_IN, false, aud_pkt[idx], nsamp * 2,
-			udi_audio_tx_done)) {
-		aud_tx_inflight--;
-		aud_ep_fail++;
-		return;                         /* keep the samples for the next SOF */
-	}
-	aud_pkt_idx = idx ^ 1;
+	/* Consume the samples now: they are copied into the packet buffer, so a
+	 * later (or temporarily delayed) submit cannot lose or duplicate them. */
 	aud_read_q = q;
 	aud_tail = (uint16_t)(q >> 16);
-	aud_packets++;
+	aud_pending_idx = idx;
+	aud_pending_len = (uint16_t)(nsamp * 2);
+	udi_audio_submit_pending();
 }
 
 bool udi_audio_streaming(void)
@@ -234,6 +293,8 @@ static bool udi_audio_as_enable(void)
 	aud_alt = udc_get_interface_desc()->bAlternateSetting;
 	aud_tx_inflight = 0;
 	aud_pkt_idx = 0;
+	aud_pending_idx = AUD_PKT_NONE;
+	aud_pending_len = 0;
 	aud_streaming = false;            /* stop the producer while we reset */
 	aud_enables++;
 	if (aud_alt == 1) {
@@ -255,6 +316,9 @@ static bool udi_audio_as_enable(void)
 		aud_packets = 0;
 		aud_ep_fail = 0;
 		aud_written = 0;
+		aud_pkt31 = 0;
+		aud_pkt32 = 0;
+		aud_pkt33 = 0;
 		aud_streaming = true;
 	}
 	return true;
@@ -262,7 +326,12 @@ static bool udi_audio_as_enable(void)
 
 static void udi_audio_as_disable(void)
 {
-	udd_ep_abort(UDI_AUDIO_EP_IN);
+	/* Only alt 1 ever allocates EP6.  Aborting an endpoint that was never
+	 * allocated is not useful and upsets some UDD/controller revisions. */
+	aud_pending_idx = AUD_PKT_NONE;
+	aud_pending_len = 0;
+	if (aud_alt == 1)
+		udd_ep_abort(UDI_AUDIO_EP_IN);
 	aud_tx_inflight = 0;
 	aud_alt = 0;
 	aud_streaming = false;

@@ -3,9 +3,11 @@
  *
  * \brief USB Audio (UAC1 microphone capture) interface definitions.
  *
- * Isochronous IN stream (bmAttributes 0x09, adaptive: locked to the 1 ms SOF),
- * no feedback endpoint. A fractional read pointer resamples the ~32609 Hz
- * synth clock to the host's 32000 Hz and every SOF carries exactly 32 samples.
+ * Isochronous IN stream (bmAttributes 0x05, asynchronous: the I2S/SSC clock is
+ * independent of the 1 ms USB SOF), no feedback endpoint.  The device sends
+ * 32000 mono 16-bit samples/s; packets are normally 32 samples (64 bytes) and
+ * use 31/33-sample frames only to absorb clock drift.  wMaxPacketSize is
+ * 66 bytes (33 samples).
  */
 
 #ifndef _UDI_AUDIO_H_
@@ -36,6 +38,10 @@ uint32_t udi_audio_capture_free(void);
 void udi_audio_capture_stats(uint32_t *drops, uint32_t *underruns,
                              uint32_t *packets, uint32_t *ep_fail,
                              uint32_t *level, uint32_t *enables);
+
+//! Asynchronous packet-size distribution: 31-, 32- and 33-sample frames.
+void udi_audio_capture_pkt_stats(uint32_t *pkt31, uint32_t *pkt32,
+                                 uint32_t *pkt33);
 
 //! Number of SOF ticks seen since boot (compare with packets to see skips).
 uint32_t udi_audio_capture_sofs(void);

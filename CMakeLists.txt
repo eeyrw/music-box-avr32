@@ -5,13 +5,27 @@ set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR avr32)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
-set(ATOOL "D:/Atmel/Studio/7.0/toolchain/avr32/avr32-gnu-toolchain/bin")
-set(DFP   "D:/Atmel/Studio/7.0/packs/atmel/UC3B_DFP/1.0.29/include/AT32UC3B0512")
+# Toolchain location: the Windows build uses Atmel Studio 7, the Linux/WSL
+# build uses the local avr32-gcc installation.  Override with
+# -DAVR32_TOOLCHAIN=<prefix> and -DDFP=<include dir> if needed.
+if(CMAKE_HOST_WIN32)
+  set(AVR32_TOOLCHAIN_DEFAULT "D:/Atmel/Studio/7.0/toolchain/avr32/avr32-gnu-toolchain")
+  set(DFP_DEFAULT "D:/Atmel/Studio/7.0/packs/atmel/UC3B_DFP/1.0.29/include/AT32UC3B0512")
+  set(AVR32_EXE_SUFFIX ".exe")
+else()
+  set(AVR32_TOOLCHAIN_DEFAULT "/home/yuan/avr32_gcc_install/avr32-toolchain")
+  set(DFP_DEFAULT "${AVR32_TOOLCHAIN_DEFAULT}/avr32/include")
+  set(AVR32_EXE_SUFFIX "")
+endif()
 
-set(CMAKE_C_COMPILER   "${ATOOL}/avr32-gcc.exe" CACHE FILEPATH "" FORCE)
-set(CMAKE_ASM_COMPILER "${ATOOL}/avr32-gcc.exe" CACHE FILEPATH "" FORCE)
-set(CMAKE_OBJCOPY      "${ATOOL}/avr32-objcopy.exe" CACHE FILEPATH "")
-set(CMAKE_SIZE         "${ATOOL}/avr32-size.exe" CACHE FILEPATH "")
+set(AVR32_TOOLCHAIN "${AVR32_TOOLCHAIN_DEFAULT}" CACHE PATH "AVR32 GCC toolchain prefix")
+set(DFP "${DFP_DEFAULT}" CACHE PATH "UC3 device family pack include directory")
+set(ATOOL "${AVR32_TOOLCHAIN}/bin")
+
+set(CMAKE_C_COMPILER   "${ATOOL}/avr32-gcc${AVR32_EXE_SUFFIX}" CACHE FILEPATH "" FORCE)
+set(CMAKE_ASM_COMPILER "${ATOOL}/avr32-gcc${AVR32_EXE_SUFFIX}" CACHE FILEPATH "" FORCE)
+set(CMAKE_OBJCOPY      "${ATOOL}/avr32-objcopy${AVR32_EXE_SUFFIX}" CACHE FILEPATH "")
+set(CMAKE_SIZE         "${ATOOL}/avr32-size${AVR32_EXE_SUFFIX}" CACHE FILEPATH "")
 
 project(music_box_avr32 C ASM)
 

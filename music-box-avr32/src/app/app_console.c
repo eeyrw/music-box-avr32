@@ -7,6 +7,7 @@
 #include "app_console.h"
 #include "app_audio.h"
 #include "app_pot.h"
+#include "udi_audio.h"
 
 static uint8_t  g_stream_en;
 static uint32_t g_stream_div;
@@ -34,6 +35,23 @@ static void report_stats(void)
 		(int)s_stats.muted, (unsigned long)s_stats.max_voices);
 	if (n > 0 && udi_cdc_is_tx_ready())
 		udi_cdc_write_buf(s_line, n);
+
+	/* Asynchronous UAC1 capture state: dynamic 31/32/33-sample packets,
+	 * ring margin and endpoint submit failures (see docs/UAC_Review.md §10). */
+	{
+		uint32_t ud, uu, up, ef, lv, en, p31, p32, p33;
+
+		udi_audio_capture_stats(&ud, &uu, &up, &ef, &lv, &en);
+		udi_audio_capture_pkt_stats(&p31, &p32, &p33);
+		n = snprintf(s_line, sizeof(s_line),
+			"UAC drop=%lu under=%lu pkt=%lu epfail=%lu lvl=%lu en=%lu "
+			"p31=%lu p32=%lu p33=%lu\n",
+			(unsigned long)ud, (unsigned long)uu, (unsigned long)up,
+			(unsigned long)ef, (unsigned long)lv, (unsigned long)en,
+			(unsigned long)p31, (unsigned long)p32, (unsigned long)p33);
+		if (n > 0 && udi_cdc_is_tx_ready())
+			udi_cdc_write_buf(s_line, n);
+	}
 }
 
 void console_service(void)

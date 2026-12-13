@@ -19,6 +19,13 @@
 #include "prof_timer.h"
 #include "udi_audio.h"
 
+/* The FreeRTOS COUNT/COMPARE tick is derived from configCPU_CLOCK_HZ, so a
+ * stale value silently changes the whole system time base.  Keep it locked to
+ * the PLL0 setting in conf_clock.h at compile time. */
+#if (configCPU_CLOCK_HZ != (BOARD_OSC0_HZ * CONFIG_PLL0_MUL / CONFIG_PLL0_DIV))
+#error "configCPU_CLOCK_HZ does not match BOARD_OSC0_HZ * PLL0_MUL / PLL0_DIV"
+#endif
+
 Synthesizer g_synth;
 
 /* TC2 at MCK/8: a free-running cycle counter for profiling that does not

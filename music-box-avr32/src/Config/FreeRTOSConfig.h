@@ -1,7 +1,9 @@
 #ifndef FREERTOS_CONFIG_H
 #define FREERTOS_CONFIG_H
 
-/* FreeRTOS configuration for AT32UC3B0512 @ 48 MHz (AVR32 UC3B).
+/* FreeRTOS configuration for AT32UC3B0512 @ 51.2 MHz (AVR32 UC3B, 19.2 MHz
+ * crystal: PLL0 = 19.2 * 8 / 3 = 51.2 MHz).  This value MUST match the real
+ * CPU clock: the COUNT/COMPARE tick period is configCPU_CLOCK_HZ/1000 cycles.
  * Tick source: core COUNT/COMPARE (configTICK_USE_TC == 0); the port registers
  * vTick on AVR32_CORE_COMPARE_IRQ via ASF INTC. */
 
@@ -10,8 +12,8 @@
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION  0
 #define configUSE_TICKLESS_IDLE                  0
 
-#define configCPU_CLOCK_HZ                       (48000000UL)
-#define configPBA_CLOCK_HZ                       (48000000UL)
+#define configCPU_CLOCK_HZ                       (51200000UL)
+#define configPBA_CLOCK_HZ                       (51200000UL)
 #define configTICK_RATE_HZ                       (1000)
 
 #define configTICK_USE_TC                        0
