@@ -127,6 +127,7 @@ K                     -> bank state=<0|1|2> len=<bytes>
 | [docs/AVR32_FLASH_DEBUG.md](docs/AVR32_FLASH_DEBUG.md) | 烧写与调试（pymcuprog fork、GDB server） |
 | [docs/BANK_DOWNLOAD_PROTOCOL.md](docs/BANK_DOWNLOAD_PROTOCOL.md) | CDC 下载协议（`X` bank / `W` SSPL）与 SPI Flash 接线 |
 | [docs/FREERTOS_PORT_AVR32.md](docs/FREERTOS_PORT_AVR32.md) | FreeRTOS AVR32 移植笔记（AVR32A 栈帧、tick、GDB 验证、AVR32 独有坑） |
+| [docs/RTOS_USAGE_AUDIT.md](docs/RTOS_USAGE_AUDIT.md) | FreeRTOS 使用审计（任务/队列/ISR、heap、跨任务竞争、改进优先级） |
 | [docs/experiments/clock_drift_30min/README.md](docs/experiments/clock_drift_30min/README.md) | 30 分钟 USB 时钟漂移实验（报告 + CSV + 原始日志） |
 | [docs/UAC_Review.md](docs/UAC_Review.md) | USB Audio 描述符与 Audio Streaming 审计 |
 | [docs/AUDIT_FINDINGS.md](docs/AUDIT_FINDINGS.md) | 历次审计结论与修复记录 |

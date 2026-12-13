@@ -9,6 +9,7 @@ AT32UC3B0512 复音波表音乐盒（Rev2）—— 项目文档。
 | [USB_AUDIO_MIDI_PC_RECORDING.md](USB_AUDIO_MIDI_PC_RECORDING.md) | USB 复合设备描述符、32000 Hz Asynchronous 采集、实机验证 |
 | [UAC_Review.md](UAC_Review.md) | USB Audio 描述符与 Audio Streaming 审计/修改建议 |
 | [FREERTOS_PORT_AVR32.md](FREERTOS_PORT_AVR32.md) | **FreeRTOS AVR32 移植笔记**：AVR32A 栈帧、tick、51.2 MHz、GDB 验证、AVR32 独有坑 |
+| [RTOS_USAGE_AUDIT.md](RTOS_USAGE_AUDIT.md) | **FreeRTOS 使用审计**：任务/队列/ISR、heap 1.1 KB、Player 跨任务竞争、下载任务建议 |
 | [experiments/clock_drift_30min/README.md](experiments/clock_drift_30min/README.md) | **30 分钟 USB 时钟漂移实验**：报告、CSV、原始日志（+1/-1 样本、ppm、环形水位） |
 | [FLASH_LAYOUT_NOTES.md](FLASH_LAYOUT_NOTES.md) | **Flash 分区与内部 FLASHC 烧写**：96 KB app + 416 KB bank 区、`.bank` 固定地址、自测 |
 | [BANK_DOWNLOAD_PROTOCOL.md](BANK_DOWNLOAD_PROTOCOL.md) | **CDC 下载协议**：`X` bank / `W` SSPL、CRC32、metadata、SPI Flash 接线 |
