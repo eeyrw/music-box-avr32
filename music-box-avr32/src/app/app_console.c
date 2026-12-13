@@ -8,6 +8,7 @@
 #include "app_audio.h"
 #include "app_pot.h"
 #include "udi_audio.h"
+#include "BankFlash.h"
 
 static uint8_t  g_stream_en;
 static uint32_t g_stream_div;
@@ -63,6 +64,28 @@ void console_service(void)
 		case 'X': g_stream_en = 0; break;
 		case 'M': audio_toggle_mute(); break;
 		case 'C': report_stats(); break;
+		case 'B': {
+			uint32_t len = 0;
+			bank_state_t st = bank_flash_state(&len);
+			int n = snprintf(s_line, sizeof(s_line),
+				"BANK state=%d len=%lu start=0x%08lX size=%lu\n",
+				(int)st, (unsigned long)len,
+				(unsigned long)BANK_FLASH_START,
+				(unsigned long)BANK_FLASH_SIZE);
+			if (n > 0 && udi_cdc_is_tx_ready())
+				udi_cdc_write_buf(s_line, n);
+			break;
+		}
+		case 'F': {
+			uint32_t bad = 0;
+			int rc = bank_flash_self_test(&bad);
+			int n = snprintf(s_line, sizeof(s_line),
+				"FLASH selftest rc=%d bad=%lu\n",
+				rc, (unsigned long)bad);
+			if (n > 0 && udi_cdc_is_tx_ready())
+				udi_cdc_write_buf(s_line, n);
+			break;
+		}
 		default:
 			if (udi_cdc_is_tx_ready())
 				udi_cdc_putc((char)ch);

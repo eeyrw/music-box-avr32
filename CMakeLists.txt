@@ -159,6 +159,7 @@ target_link_options(music-box-avr32.elf PRIVATE
   "-Wl,--gc-sections"
   --rodata-writable
   "-Wl,--direct-data"
+  "-Wl,--section-start=.bank=0x80018000"
   ${ARCH_FLAGS}
   "-Wl,-e,_trampoline"
 )
