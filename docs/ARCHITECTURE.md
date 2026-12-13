@@ -10,7 +10,7 @@
 ```
 src/
 ├─ app/      main.c（初始化+任务创建）、app_audio（SSC/PDCA、音频任务、profiler）、
-│            app_pot（ADC+IIR）、app_led（PWM 初始化）、app_console（CDC 命令）、
+│            app_pot（ADC+IIR）、app_led（PWM 初始化）、app_download（CDC 下载协议）、
 │            app_midi（USB-MIDI→音符队列）、app_ui（按键+双 LED）、prof_timer.h（TC2 profiler）
 ├─ synth/    SynthCore（合成器/发声单元/包络/滤波/声部分配）、SynthRender_avr32.S（热路径）、
 │            SynthConfig.h、SynthTables.h、WaveTableBank.h、compressor（压缩器）、
@@ -32,7 +32,7 @@ src/
 | `app_ui_button_task` | 3 | 5 ms 采样 3 键，去抖/短按/长按 → 按键事件队列 |
 | `led_task` | 3 | 2 ms 更新 INDICATOR VU / STATUS 状态灯 |
 | `PlayerTask` | 2 | 消费按键事件 + 1 ms 推进曲谱时序 → 音符事件队列 |
-| `control_task` | 2 | CDC 控制台、`midi_service()`、电位器采样、1 s P 行 |
+| `control_task` | 2 | CDC 下载协议、`midi_service()`、电位器采样、1 s P 行 |
 
 - 音频最高优先级；LED/按键低于音频，避免抢占渲染。
 - **上电默认不播放曲谱**（`main.c` 不再调用 `PlayerPlay()`），设备静音启动，仅响应 USB-MIDI 与按键。KEY1 可手动起播曲谱。
@@ -50,12 +50,12 @@ SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
 - 半块 `AUDIO_BLOCK_HW=512` 个 16 位字（256 立体声帧 = 8 ms）。音频任务每次渲染一整块（256 单声道样本）。
 - 压缩器与音量：`compressor.c`（int64 乘法，`COMP_BYPASS` 时固定 `>>1`）；`volume_gain_q15` 二次 dB 曲线（0..1023 → 0..-60 dB）。
 - **PDCA 双缓冲**：`audio_init` 配置通道；`audio_start` 先在 TF 帧同步边沿对齐再 `pdca_enable`（避免 L/R 随机翻转，AVR32788 §4.4.1）；`pdca_int_handler` 每次半块切换 `g_active_half` 并 `pdca_reload_channel` 另一半，通知音频任务。
-- **SSC**：`ssc_i2s_init(&SSC, 32000, 16, 16, SSC_I2S_MODE_STEREO_OUT, PBA)` —— `frame_bit==data_bit==16` 时驱动内部为 32 位时钟/帧、WS 50%，**不要改**（见 `SSC_I2S_NOTES.md`）。8 MHz 下实际 Fs≈32609 Hz。
+- **SSC**：`ssc_i2s_init(&SSC, 32000, 16, 16, SSC_I2S_MODE_STEREO_OUT, PBA)` —— `frame_bit==data_bit==16` 时驱动内部为 32 位时钟/帧、WS 50%，**不要改**（见 `SSC_I2S_NOTES.md`）。Rev2 19.2 MHz 下 Fs=32000.000 Hz。
 
 ## 4. USB（复合设备）
 
-- CDC 调试串口 + USB-MIDI（双向 bulk）+ UAC1 单声道麦克风（等时 IN），各带 IAD。
-- 麦克风：描述符声明 **32609 Hz**、`wMaxPacketSize 66`；设备 **1:1 不重采样**，每 SOF 发 32 或 33 个样本，并用环形水位 PI 控制器微调（≈±100‰）吸收设备/主机时钟漂移（Method A）。
+- **CDC 下载口** + USB-MIDI（双向 bulk）+ UAC1 单声道麦克风（等时 IN），各带 IAD。CDC 不再输出调试信息；调试走物理 UART。
+- 麦克风：Asynchronous IN，描述符声明 **32000 Hz**、`wMaxPacketSize 66`；每 SOF 发 31/32/33 个样本（正常 32），预提交避免 IN token 无数据。
 - MIDI：`udi_midi` RX 用 **512 B 环形缓冲**（单包到达间隔<1 ms 也不丢 NoteOff）；`app_midi` 解析 4 字节事件包，`xQueueSend` 允许短暂阻塞，避免队列满丢 NoteOff。
 - 改动描述符后需在 Windows **删除/重插设备**重新枚举。
 
@@ -67,5 +67,5 @@ SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
 
 ## 6. 已知问题
 
-- Rev1（8 MHz）SSC≈32609 Hz，与声明一致；长录音仍有极轻微欠载。**Rev2 换 19.2 MHz → 精确 32000**（`CLOCK_RESEARCH.md` §11）。
+- Rev2 使用 19.2 MHz 晶振，SSC 精确 32000 Hz、USB 48 MHz；30 分钟漂移实验见 `CLOCK_DRIFT_30MIN.md`。
 - 密集并发声部超过复音时轮询抢占会有台阶（偷音咔哒），系统性修复暂缓。

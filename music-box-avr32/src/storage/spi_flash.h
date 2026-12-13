@@ -1,7 +1,13 @@
-/* SPI NOR flash. The schematic labels it ZD25WQ80B (8 Mbit), but the measured
- * JEDEC ID is BA 60 15 -> 16 Mbit / 2 MB (likely ZD25WQ16B); see
- * docs/HARDWARE_DESIGN_ERRORS.md. Access is bit-banged: CS=RB0, SCK=RB15,
- * MOSI=RA4, MISO=RA9. The boot probe is non-destructive. */
+/* External SPI NOR flash for the score library (SSPL).
+ *
+ * The AVR32 board netlist names the nets from the flash side:
+ *   CS#  -> PA16 (SS2)
+ *   SO   -> PA14 (SDO2) -> MCU MISO input
+ *   SI   -> PA25 (SDI2) -> MCU MOSI output
+ *   SCLK -> PA15 (SCK2)
+ * Hardware SPI0 cannot be used (its fixed MOSI/MISO pins are the opposite
+ * way round), so the driver bit-bangs these GPIOs.  The chip is optional;
+ * when absent, reads fall back to the compiled-in SSPL image. */
 #ifndef SPI_FLASH_H
 #define SPI_FLASH_H
 
@@ -35,6 +41,9 @@ typedef struct
 } spi_flash_test_result_t;
 
 void spi_flash_init(void);
+/* True when a real external SPI NOR flash answered its JEDEC ID.  The
+ * compiled-in SSPL fallback reports false. */
+int spi_flash_present(void);
 int spi_flash_read_jedec(uint8_t id[3]);
 uint8_t spi_flash_read_status(void);
 int spi_flash_read(uint32_t addr, void *buf, uint32_t len);

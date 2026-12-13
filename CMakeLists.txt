@@ -102,7 +102,7 @@ set(C_SRCS
   app/app_audio.c
   app/app_pot.c
   app/app_led.c
-  app/app_console.c
+  app/app_download.c
   app/app_midi.c
   app/app_ui.c
   synth/SynthCore.c
@@ -113,7 +113,8 @@ set(C_SRCS
   score/sspl_data.c
   storage/BankFlash.c
   storage/bank_be.c
-  storage/spi_flash_internal.c
+  storage/bank_be_crc.c
+  storage/spi_flash.c
   FreeRTOS/tasks.c
   FreeRTOS/queue.c
   FreeRTOS/list.c
@@ -159,7 +160,7 @@ target_link_options(music-box-avr32.elf PRIVATE
   "-Wl,--gc-sections"
   --rodata-writable
   "-Wl,--direct-data"
-  "-Wl,--section-start=.bank=0x80018000"
+  "-Wl,--section-start=.bank=0x80018200"
   ${ARCH_FLAGS}
   "-Wl,-e,_trampoline"
 )

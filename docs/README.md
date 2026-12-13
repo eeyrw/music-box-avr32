@@ -11,6 +11,7 @@ AT32UC3B0512 复音波表音乐盒（Rev2）—— 项目文档。
 | [FREERTOS_PORT_AVR32.md](FREERTOS_PORT_AVR32.md) | **FreeRTOS AVR32 移植笔记**：AVR32A 栈帧、tick、51.2 MHz、GDB 验证、AVR32 独有坑 |
 | [experiments/clock_drift_30min/README.md](experiments/clock_drift_30min/README.md) | **30 分钟 USB 时钟漂移实验**：报告、CSV、原始日志（+1/-1 样本、ppm、环形水位） |
 | [FLASH_LAYOUT_NOTES.md](FLASH_LAYOUT_NOTES.md) | **Flash 分区与内部 FLASHC 烧写**：96 KB app + 416 KB bank 区、`.bank` 固定地址、自测 |
+| [BANK_DOWNLOAD_PROTOCOL.md](BANK_DOWNLOAD_PROTOCOL.md) | **CDC 下载协议**：`X` bank / `W` SSPL、CRC32、metadata、SPI Flash 接线 |
 | [SSC_I2S_NOTES.md](SSC_I2S_NOTES.md) | SSC/I2S word period、PDCA 对齐、UC3B errata |
 | [AVR32_FLASH_DEBUG.md](AVR32_FLASH_DEBUG.md) | AVR32 烧写与调试（pymcuprog fork、断点、fuses、GDB server） |
 | [AUDIT_FINDINGS.md](AUDIT_FINDINGS.md) | 历次审计结论与修复记录（含 Round-5/6 USB 与 FreeRTOS） |
@@ -20,7 +21,7 @@ AT32UC3B0512 复音波表音乐盒（Rev2）—— 项目文档。
 
 - 主频 51.2 MHz（19.2 MHz 晶振，PLL0 8/3），24 声部，FreeRTOS；上电静音，USB-MIDI/按键触发发声。
 - 音频：SSC/I2S + PDCA 双缓冲，`und=0`；压缩器 int64 修复、可旁路；I2S 精确 32000 Hz。
-- USB：CDC + MIDI（RX 环形缓冲）+ UAC1 麦克风；UAC1 为 **Asynchronous IN**、`tSamFreq=32000`、`wMaxPacketSize=66`，每帧按水位发 31/32/33 样本。
+- USB：CDC 下载口 + MIDI（RX 环形缓冲）+ UAC1 麦克风；CDC 不再输出调试信息。UAC1 为 **Asynchronous IN**、`tSamFreq=32000`、`wMaxPacketSize=66`，每帧按水位发 31/32/33 样本。
 - FreeRTOS tick：`COMPARE=51200`，51.2 MHz 下精确 1 kHz（修复了残留的 48 MHz 宏）。
-- Flash：96 KB app + 416 KB bank 区（`0x80018000` 起），bank 长 30,676 B；内部 FLASHC 自测 `F` 通过。
-- 待办/后续：偷音咔哒（交叉淡出）；堆只剩 ~1.2 KB，新增任务前先评估；USB bank 上传。
+- Flash：96 KB app + 416 KB bank 区；metadata 在 `0x80018000`、body 在 `0x80018200`；CDC `X` 上传 bank 已验证。
+- 待办/后续：偷音咔哒（交叉淡出）；堆只剩 ~1.2 KB；外部 SPI Flash 曲谱库焊接后启用 `W`。

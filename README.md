@@ -1,6 +1,6 @@
 # Music Box · AVR32 波表音乐盒
 
-AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 调试串口 + USB-MIDI + UAC1 麦克风采集预音量为单声道，采样率 32000 Hz）。
+AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 下载口 + USB-MIDI + UAC1 麦克风采集预音量为单声道，采样率 32000 Hz）。
 
 `AT32UC3B0512 · 51.2 MHz · 24 声部 · FreeRTOS · I2S 32.0 kHz · USB CDC+MIDI+UAC1 · MIT`
 
@@ -17,7 +17,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 - **RTOS**：FreeRTOS，音频任务优先级 4（最高），按键/LED 3，Player/控制 2；PDCA 半块中断唤醒音频任务。
 - **输出**：SSC I2S 主机，PDCA 双缓冲（2×256 帧 = 8 ms/半块），TF 帧对齐启动。
 - **输入/控制**：3 个用户按键（去抖 + 短按/长按）、电位器音量（ADC + IIR）、两路 PWM LED（INDICATOR VU / STATUS 状态）。
-- **USB**：CDC + MIDI + UAC1 麦克风复合；麦克风声明 **32000 Hz**、**Asynchronous 等时 IN**（`bmAttributes=0x05`，无反馈端点），`wMaxPacketSize=66`。I2S 与 USB SOF 独立，packetizer 每帧按环形缓冲水位发送 31/32/33 个样本（正常 32），由主机适应设备时钟。
+- **USB**：CDC 下载口 + MIDI + UAC1 麦克风复合；麦克风声明 **32000 Hz**、**Asynchronous 等时 IN**（`bmAttributes=0x05`，无反馈端点），`wMaxPacketSize=66`。I2S 与 USB SOF 独立，packetizer 每帧按环形缓冲水位发送 31/32/33 个样本（正常 32），由主机适应设备时钟。
 
 ---
 
@@ -27,7 +27,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 music-box-avr32/
 ├─ music-box-avr32.atsln / .cproj        # Atmel Studio 工程（与 CMake 源列表同步）
 ├─ src/
-│  ├─ app/      main.c, app_audio, app_pot, app_led, app_console, app_midi, app_ui, prof_timer.h
+│  ├─ app/      main.c, app_audio, app_pot, app_led, app_download, app_midi, app_ui, prof_timer.h
 │  ├─ synth/    SynthCore, SynthRender_avr32.S, SynthConfig.h, SynthTables.h, WaveTableBank.h,
 │  │            compressor, audio_gain, synth_bench
 │  ├─ score/    Player (曲谱/时序/RTOS 任务), sscr_player.c (SSCR 解析), sspl_data, sspl_player
@@ -94,13 +94,18 @@ ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=..
 
 其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
 
-CDC 调试串口发送单字符 `C` 会返回三行，第三行专门报告 UAC1 异步采集状态：
+CDC 现在不再输出调试信息，而是 **WaveTableBank / SSPL 下载口**（PIC32 兼容协议）。
+调试信息只走上面的物理 UART。CDC 协议：
 
-```
-UAC drop=0 under=0 pkt=8005 epfail=0 lvl=1147 en=6 p31=278 p32=7509 p33=219
+```text
+I                     -> INFO size=<SPI bytes> count=<scores>
+X <len> <crc32>       -> 烧写内部 WaveTableBank（R + payload -> OK）
+W <addr> <len> <crc32>-> 烧写外部 SPI Flash 曲谱库（预留）
+K                     -> bank state=<0|1|2> len=<bytes>
 ```
 
-`p31/p32/p33` 是 31/32/33 样本包的数量，可据此确认 Asynchronous 端点确实在按实际样本数发包；`epfail` 是等时 IN 提交失败次数（预提交机制下应长期为 0）。
+主机脚本：`tools/upload_bank.py`、`tools/upload_sspl.py`。详见
+`docs/BANK_DOWNLOAD_PROTOCOL.md`。
 
 ---
 
@@ -120,6 +125,7 @@ UAC drop=0 under=0 pkt=8005 epfail=0 lvl=1147 en=6 p31=278 p32=7509 p33=219
 | [docs/USB_AUDIO_MIDI_PC_RECORDING.md](docs/USB_AUDIO_MIDI_PC_RECORDING.md) | USB 复合设备描述符、32000 Hz 异步采集、实机验证 |
 | [docs/SSC_I2S_NOTES.md](docs/SSC_I2S_NOTES.md) | SSC/I2S word period、PDCA 对齐、UC3B errata |
 | [docs/AVR32_FLASH_DEBUG.md](docs/AVR32_FLASH_DEBUG.md) | 烧写与调试（pymcuprog fork、GDB server） |
+| [docs/BANK_DOWNLOAD_PROTOCOL.md](docs/BANK_DOWNLOAD_PROTOCOL.md) | CDC 下载协议（`X` bank / `W` SSPL）与 SPI Flash 接线 |
 | [docs/FREERTOS_PORT_AVR32.md](docs/FREERTOS_PORT_AVR32.md) | FreeRTOS AVR32 移植笔记（AVR32A 栈帧、tick、GDB 验证、AVR32 独有坑） |
 | [docs/experiments/clock_drift_30min/README.md](docs/experiments/clock_drift_30min/README.md) | 30 分钟 USB 时钟漂移实验（报告 + CSV + 原始日志） |
 | [docs/UAC_Review.md](docs/UAC_Review.md) | USB Audio 描述符与 Audio Streaming 审计 |

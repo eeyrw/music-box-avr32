@@ -2,63 +2,41 @@
 
 > 器件：AT32UC3B0512，512 KB Flash，页大小 **512 B**。
 > 目标：把 WaveTableBank 从应用镜像里“劈”出来，放到固定的大块 Flash 区域，
-> 为后续 USB 独立更新 bank 做准备。当前**先不做 USB 上传**，只完成分区和
-> 内部 FLASHC 擦/写/校验研究。
+> 通过 USB CDC 的 `X` 命令独立更新。内部 FLASHC 擦/写/校验已经实机验证。
 
 ## 1. 当前分区
 
 ```text
 0x80000000 .. 0x80017FFF    96 KB    application
-0x80018000 .. 0x8007FFFF   416 KB    WaveTableBank region
-  ...
-  0x8007FE00 .. 0x8007FFFF   512 B    scratch page（自测/保留）
+0x80018000 .. 0x800181FF    512 B    bank metadata (magic/version/len/crc)
+0x80018200 .. 0x8007FDFF    ...      bank body (WTB1 image)
+0x8007FE00 .. 0x8007FFFF    512 B    scratch page（FLASHC 自测/保留）
 ```
 
 - 应用区从 0x80000000 开始（保留现有 `.reset`/`_trampoline` 布局）。
 - Bank 区固定从 **0x80018000** 开始，到 Flash 末尾。
-- Bank 区最后一页 **0x8007FE00** 预留给 FLASHC 自测，不存放 bank 数据；
-  bank 镜像最大 `416 KB - 512 B = 425,472 B`。
-- 当前 bank 只有 **30,676 B**，所以剩余空间非常大，未来可以直接放更大的 bank。
+- Body 最大 `0x67A00 = 424,448 B`；当前 bank 只有 **30,676 B**。
+- metadata 最后写，上传中断时读成 EMPTY/静音。
 
-### 为什么是 96 KB 应用区
+### 应用区实际占用
 
-把 bank（原 30,676 B）从 `.rodata` 移出后，应用实际 Flash 结束位置约为
-**0x80012588**（约 73.4 KB）。96 KB 应用区留下约 **22.6 KB** 给后续
-USB 上传/校验代码；如果以后应用变大，链接器会因为 `.bank` 固定在
-0x80018000 而直接报 overlap，不会悄悄踩到 bank。
+移除 CDC 调试控制台（不再编译 `app_console.c`/`snprintf`）后，当前应用
+Flash 结束在 **0x8000D524**（约 **53.3 KB**，含 8 KB `.reset` pad）：
 
-如果只想最大化 bank，且当前不增加 USB 代码，可以进一步把应用区缩到
-80–88 KB；目前选 96 KB 是为了给下一步 USB 上传留余量。
+| 部分 | 大小 |
+|---|---:|
+| `.reset` pad | 8,200 B |
+| `.text` | 40,752 B |
+| `.exception` | 512 B |
+| `.rodata` | 4,332 B |
+| `.data` | 564 B |
 
-### 73.4 KB 里都是什么
-
-应用 Flash 结束在 0x80012588，含：
-
-| 部分 | 大小 | 说明 |
-|---|---:|---|
-| `.reset` pad | **8,200 B** | `trampoline_uc3.S` 的 `.org 0x2000` 填充，不是函数 |
-| `.text` | 58,682 B | 代码 |
-| `.exception` | 512 B | 异常向量表 |
-| `.rodata` | 5,712 B | 字符串、表、`g_sspl_data`（2,236 B）等 |
-| `.data` | 1,848 B | 初始化数据 |
-
-其中 `.text` 的大头：
-
-- newlib libc：约 **17 KB**
-  （`_vfprintf_r` 8.1K、`_dtoa_r` 3.2K、`_malloc_r/_realloc_r/_free_r` 2.2K、
-  `__sfvwrite_r` 0.7K、64 位除法等）
-- ASF 驱动：约 **14 KB**（flashc 3.1K、usart 2.1K、gpio 1.0K、pm/sysclk 等）
-- FreeRTOS：约 **11 KB**（tasks 5.9K、queue 2.8K、heap_4 0.9K、port 0.7K）
-- Synth：约 **8.3 KB**（SynthCore 5.1K、`SynthRender_avr32.S` 2.8K）
-- USB 栈：GC 后约 **7 KB**
-- App/Score/Storage：约 **11 KB**（app_audio 1.8K、app_ui 1.3K、main 1.2K、
-  Player 2.6K、BankFlash 0.9K 等）
-
-Bank 本身 **30,676 B** 已经移出应用，不算在 73.4 KB 里。
+96 KB 应用区留出约 **43 KB** 给后续功能；链接器会因 `.bank` 固定在
+0x80018200 而直接报 overlap，不会悄悄踩到 bank。
 
 ### 链接器 GC 现状
 
-构建已启用：
+构建启用：
 
 ```text
 -ffunction-sections
@@ -66,36 +44,11 @@ Bank 本身 **30,676 B** 已经移出应用，不算在 73.4 KB 里。
 -Wl,--gc-sections
 ```
 
-确认没有进 ELF 的无用函数包括：
-
-```text
-flashc_erase_all_pages
-flashc_write_gp_fuse_byte
-flashc_lock_region
-pvPortRealloc
-udi_vendor
-spi_flash_erase_block
-```
-
-但 `snprintf` 会把 newlib 的 `_vfprintf_r` 拉进来；`_vfprintf_r` 内部仍包含
-浮点格式化路径并引用 `_dtoa_r`，而 `_vfprintf_r` 又使用 malloc/realloc/free。
-`--gc-sections` 只能按函数/数据段删，不能把 `_vfprintf_r` 内部未用的 `%f`
-分支单独删掉，所以 libc 这一簇约 17 KB 被保留。
-
-### 更精简 C 库的评估（暂不做）
-
-- 工具链里**没有 newlib-nano**（只有 `libc.a`/`libm.a`），
-  `gcc -print-file-name=libc_nano.a` 也不存在。
-- picolibc 目前没有 AVR32 支持，移植成本高。
-- 可行方案是“自带的 minilibc”：
-  - 用 `-nostdlib` + `-lgcc`；
-  - 自己实现 `memcpy/memmove/memset/memcmp/strlen/strcmp/strncmp/strcpy/strncpy/strchr`；
-  - 把 `app_console.c` 里的 `snprintf` 换成小型整数/十六进制格式化器；
-  - 预计可去掉 `_vfprintf_r`、`_dtoa_r`、`_malloc_r/_realloc_r/_free_r`、
-    `__sfvwrite_r` 等，约 **14–15 KB Flash + 1 KB 左右 RAM**。
-- **当前决定：不执行**。先保留 96 KB 应用区，避免同时改动 libc/link/console；
-  等 USB 上传代码落地、应用尺寸稳定后再评估。上面的 minilibc 方案已经
-  记录，后续可以直接照做。
+移除 `app_console.c` 的 `snprintf` 后，newlib 的 `_vfprintf_r`、`_dtoa_r`、
+malloc/realloc/free 等约 17 KB 的 printf/malloc 簇已被 GC 掉；当前应用
+不再需要 newlib-nano 或自带 minilibc。已确认未进入 ELF 的无用函数包括
+`flashc_erase_all_pages`、`flashc_write_gp_fuse_byte`、`flashc_lock_region`、
+`pvPortRealloc`、`udi_vendor` 等。
 
 ### Bootloader 计划
 
@@ -116,44 +69,44 @@ const uint8_t g_waveTableBank[]
 链接时增加：
 
 ```text
--Wl,--section-start=.bank=0x80018000
+-Wl,--section-start=.bank=0x80018200
 ```
 
 CMake 与 Atmel Studio 工程（`.cproj` 的 `LinkerFlags`）都已同步。
 `bank_flash_body()` 直接返回 `g_waveTableBank`，所以 `--gc-sections`
 不会把 bank 段丢掉；同时 `bank_flash_state()` 会检查它确实位于
-`BANK_FLASH_START`。
+`BANK_FLASH_BODY_ADDR`。
 
 Map 中可确认：
 
 ```text
-.bank   0x0000000080018000   0x77d4
-        0x0000000080018000   g_waveTableBank
+.bank   0x0000000080018200   0x77d4
+        0x0000000080018200   g_waveTableBank
 ```
 
-## 3. Bank 长度不再依赖编译期常量
+## 3. Bank 长度与完整性
 
-`BankFlash.c` 现在从 v8 头/Zone 表计算 bank 长度：
+布局与 PIC32 一致：
 
 ```text
-pcm_off = header_size + preset_count*8 + instrument_count*8 + zone_count*36
-pcm_end = max(zone.sample_offset + (zone.sample_len + 1) * 2)
-len     = align4(pcm_off + pcm_end + 2)
+0x80018000  512 B  metadata: magic 'WMB1', version, length, crc
+0x80018200  ...    body: WaveTableBank.bin (WTB1)
 ```
 
-边界会检查 `pcm_off`、每个 zone 的 PCM 范围、总长度不超过
-`BANK_FLASH_MAX_IMAGE`。这样以后 USB 写入一个更大的 bank 时，不需要
-重新编译应用，也不需要额外的长度字段；`bank_flash_state(&len)` 直接
-从 Flash 内容算出长度。
+`bank_flash_state()`：
+
+1. 若 metadata 有效，检查 `length <= 0x67A00`、body CRC == metadata.crc，
+   且 body 以合法 WTB1 头开始 -> `BANK_STATE_OK`；
+2. 否则检查 body 是否等于编译进去的出厂 bank（`g_waveTableBankSize` +
+   `g_waveTableBankCrc`）-> 这也兼容从旧布局迁移的首次启动；
+3. metadata 有效但 body CRC 失败、且不是出厂 bank -> `CORRUPT`；
+4. metadata 擦除且没有出厂 bank -> `EMPTY`。
 
 当前实测：
 
 ```text
-BANK state=1 len=30676 start=0x80018000 size=425984
+K -> bank state=1 len=30676
 ```
-
-`state=1` 是 `BANK_STATE_OK`；长度与原来的 `g_waveTableBankSize`
-（30,676）一致。
 
 ## 4. 内部 FLASHC 烧写研究
 
@@ -181,41 +134,39 @@ bank_flash_self_test(&bad_offset)
 5. 再次擦除 scratch，保持区域干净；
 6. 返回 0 表示成功，负值表示擦除/写入/校验失败。
 
-CDC 命令：
+CDC 下载命令：
 
-- `B`：打印 bank 状态、长度、起始地址、区域大小
-- `F`：运行 FLASHC 自测
+- `I`：`INFO size=<SPI bytes> count=<scores>`
+- `X <len> <crc32>`：烧写内部 bank（`R` + payload -> `OK`）
+- `W <addr> <len> <crc32>`：烧写外部 SPI Flash 曲谱库（预留）
+- `K`：`bank state=<0|1|2> len=<bytes>`
 
-实测结果：
+`bank_flash_self_test()` 仍保留为函数级自测；之前实测 `rc=0`，覆盖
+scratch 页擦除/写入/读回/再擦除。CDC 不再暴露 `B`/`F` 调试命令。
 
-```text
-BANK state=1 len=30676 start=0x80018000 size=425984
-FLASH selftest rc=0 bad=0
-```
+> 注意：Flash 擦/写会让 CPU 停顿，音频/USB 可能短暂卡顿。`X` 上传前会
+> `PlayerStop()` 并等待音频任务停止；上传完成后 `SynthBankReload()`。
 
-说明内部 FLASHC 的擦除、写入、读回校验路径可用，且不会破坏 bank
-（自测使用区域最后一页，bank 仍在 0x80018000 正常播放）。
+## 5. USB 上传实现
 
-> 注意：Flash 擦/写会让 CPU 停顿，音频/USB 可能短暂卡顿。后续做真正的
-> USB 上传时，应在上传期间暂停音频引擎，并处理好 USB 控制传输/超时；
-> 当前 `F` 只用于调试验证。
+`app_download.c` 的 `X` 命令：
 
-## 5. 后续 USB 上传的接口预留
+1. `PlayerStop()` + `g_flash_busy=1`，等待 20 ms；
+2. `bank_flash_erase_meta()` 先失效 metadata；
+3. `bank_flash_erase(0, len)` 擦除 body 页；
+4. 回复 `R`，接收 payload；
+5. 每 512 B 调用 `bank_flash_program()`；
+6. 校验流 CRC、回读 CRC、WTB1 头；
+7. `bank_flash_write_meta(len, crc)` 最后写 metadata；
+8. `SynthBankReload()`，回复 `OK`。
 
-下一步可以在此基础上增加：
-
-```c
-/* 把一段 bank 镜像写入固定区域；调用者负责提供完整、校验过的数据 */
-int bank_flash_write_image(const void *src, uint32_t len);
-```
-
-实现上可以直接用 `flashc_memcpy((void *)BANK_FLASH_START, src, len, true)`，
-然后 `memcmp` 校验；写入完成后再 `SynthBankReload()` 让合成器重新解析。
-USB 层只需要把数据分块交给这个函数，不需要改 bank 的读取路径。
+主机脚本 `tools/upload_bank.py` 已经实机验证。外部 SPI Flash 曲谱库
+使用 `W` 命令，当前 `I size=0` 表示芯片未焊接，`W` 返回 `ERR no-spi`。
 
 ## 6. 已验证
 
-- `.bank` 固定在 `0x80018000`，app 与 bank 不重叠。
-- `bank_flash_state()` 计算长度 = 30,676，bank 正常播放。
-- `F` 自测 `rc=0`，擦除/写入/校验通过。
-- 自测后 bank 仍为 `state=1 len=30676`，录音正常。
+- `.bank` body 固定在 `0x80018200`，metadata 在 `0x80018000`，app 与 bank 不重叠。
+- `K` -> `bank state=1 len=30676`；出厂 bank 可播放。
+- `tools/upload_bank.py` 通过 CDC `X` 上传 30,676 B：`R` -> `OK` -> `K state=1`。
+- 上传后 MIDI 播放/USB 录音正常。
+- 外部 SPI Flash 未焊接时 `I size=0`、`W` 返回 `ERR no-spi`，不影响内部 bank。

@@ -1,15 +1,15 @@
-"""Shared helpers for the Music Box USB CDC ports (VID 04D8 / PID 0059).
+"""Shared helpers for the AVR32 Music Box USB CDC download port.
 
-The firmware exposes two CDC interfaces on the same VID:PID:
+The AVR32 composite device exposes one CDC ACM interface (IF1 data, VID:PID
+03EB:2423).  That port speaks the PIC32-compatible flash shell:
 
-* MI_02 (CDC1) -- debug telemetry, speaks no upload commands;
-* MI_06 (CDC2) -- the flash shell (`I`, `W`, `X`, `K`, ...).
+    I, X <len> <crc32> (internal bank), W <addr> <len> <crc32> (SPI score
+    flash), K, P/S/N/B/T.
 
-Only MI_06 speaks the upload protocol.  `find_flash_port()` identifies it by
-the USB interface number (Windows location `x.6`, Linux sysfs `:1.6`) and
-falls back to probing each candidate with `I` when no interface number is
-available (macOS, old drivers).  It never guesses blindly: a wrong port would
-otherwise swallow a whole upload in silence.
+`find_flash_port()` identifies the CDC data interface (Linux sysfs `:1.1`,
+Windows location `x.1`) and falls back to probing with `I` when no interface
+number is available.  It never guesses blindly: a wrong port would otherwise
+swallow a whole upload in silence.
 
 Works on Windows, Linux and macOS with pyserial.  On Linux the user needs
 read/write access to /dev/ttyACM* (usually the `dialout` group).
@@ -25,9 +25,9 @@ import serial
 from serial import SerialException
 from serial.tools import list_ports
 
-VID = 0x04D8
-PID = 0x0059
-FLASH_INTERFACE = 6
+VID = 0x03EB
+PID = 0x2423
+FLASH_INTERFACE = 1
 
 HANDSHAKE_TIMEOUT = 2.0    # seconds; `I` is answered immediately
 COMMAND_TIMEOUT = 10.0     # seconds; S/P/final INFO after the upload
@@ -83,7 +83,7 @@ def _is_music_box(port) -> bool:
     if port.vid == VID and port.pid == PID:
         return True
     hwid = (getattr(port, "hwid", "") or "").upper().replace(" ", "")
-    return "04D8:0059" in hwid
+    return "03EB:2423" in hwid
 
 
 def _open_raw(device: str, timeout: float) -> serial.Serial:
@@ -128,7 +128,7 @@ def _probe(device: str, attempts: int = 2) -> bool:
 
 
 def find_flash_port(explicit: "str | None" = None) -> str:
-    """Return the device path of the MI_06 flash CDC.
+    """Return the device path of the CDC download port.
 
     An explicit `--port` is returned unchanged; the upload scripts send a
     short-timeout `I` handshake afterwards to confirm it answers.  Otherwise
@@ -140,7 +140,7 @@ def find_flash_port(explicit: "str | None" = None) -> str:
     ports = [p for p in list_ports.comports() if _is_music_box(p)]
     if not ports:
         raise RuntimeError(
-            "Music Box USB CDC not found (VID:PID=04D8:0059). "
+            "Music Box USB CDC not found (VID:PID=03EB:2423). "
             "Is the device connected? Use --port to pick one explicitly."
         )
 
@@ -157,9 +157,9 @@ def find_flash_port(explicit: "str | None" = None) -> str:
             return port.device
 
     raise RuntimeError(
-        "could not identify the flash CDC (MI_06) among: "
+        "could not identify the CDC download port among: "
         + ", ".join(p.device for p in ports)
-        + ". Use --port (MI_06 is the second CDC interface)."
+        + ". Use --port to select the CDC data interface."
     )
 
 
@@ -223,8 +223,8 @@ def handshake(ser: serial.Serial, attempts: int = 2) -> str:
                 ser.write(b"I\n")
             except serial.SerialTimeoutException:
                 raise TimeoutError(
-                    "handshake write timed out (wrong --port? "
-                    "MI_06 is the flash CDC, MI_02 is debug telemetry)"
+                    "handshake write timed out (wrong --port? debug is on the "
+                    "physical UART, not the CDC)"
                 )
             try:
                 line = read_line(ser, HANDSHAKE_TIMEOUT)
@@ -243,7 +243,7 @@ def handshake(ser: serial.Serial, attempts: int = 2) -> str:
         except (SerialException, OSError):
             pass
     raise TimeoutError(
-        "no INFO handshake (MI_06 is the flash CDC, MI_02 is debug telemetry)"
+        "no INFO handshake (is this the CDC data interface?)"
     )
 
 

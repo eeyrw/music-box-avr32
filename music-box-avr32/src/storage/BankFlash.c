@@ -4,10 +4,41 @@
 #include <string.h>
 
 /* The generated big-endian bank image is linked into the .bank output section
- * at BANK_FLASH_START (see the --section-start=.bank linker flag). */
+ * at BANK_FLASH_BODY_ADDR.  The size/CRC constants describe that factory image
+ * and are used only as a fallback while the metadata page is still erased. */
 extern const uint8_t g_waveTableBank[];
+extern const uint32_t g_waveTableBankSize;
+extern const uint32_t g_waveTableBankCrc;
 
-#define BANK_PCM_GUARD_BYTES 2u
+#define BANK_PAGE_MASK (BANK_FLASH_PAGE_SIZE - 1u)
+
+uint32_t bank_flash_crc32_update(uint32_t crc, const void *data, uint32_t len)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    uint32_t i;
+    int k;
+
+    for (i = 0; i < len; i++) {
+        crc ^= p[i];
+        for (k = 0; k < 8; k++)
+            crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+    return crc;
+}
+
+uint32_t bank_flash_crc32(const void *data, uint32_t len)
+{
+    return bank_flash_crc32_update(0xFFFFFFFFu, data, len) ^ 0xFFFFFFFFu;
+}
+
+static int bank_header_ok(const uint8_t *body)
+{
+    const WaveTableBankHeader *h = (const WaveTableBankHeader *)body;
+
+    return memcmp(h->magic, "WTB1", 4) == 0 &&
+           h->version == WAVETABLE_BANK_VERSION &&
+           h->header_size == sizeof(WaveTableBankHeader);
+}
 
 const uint8_t *bank_flash_body(void)
 {
@@ -16,65 +47,54 @@ const uint8_t *bank_flash_body(void)
 
 bank_state_t bank_flash_state(uint32_t *len_out)
 {
-    const uint8_t *bank = bank_flash_body();
-    const WaveTableBankHeader *h = (const WaveTableBankHeader *)bank;
-    const WaveTableBankZone *z;
-    uint32_t table_bytes, pcm_off, max_end, len;
-    uint16_t i;
+    const uint8_t *body = bank_flash_body();
+    const bank_meta_t *m = (const bank_meta_t *)(uintptr_t)BANK_FLASH_START;
 
     if (len_out)
         *len_out = 0;
 
-    /* Link-time placement check: the bank must really live in the fixed
-     * region, otherwise the flash self-test / future USB upload would target
-     * a different address than the synth reads. */
-    if (bank != (const uint8_t *)BANK_FLASH_START)
+    /* Placement check: the uploader and the synth must agree on the address. */
+    if (body != (const uint8_t *)BANK_FLASH_BODY_ADDR)
         return BANK_STATE_CORRUPT;
 
-    if (bank[0] == 0xFFu && bank[1] == 0xFFu &&
-        bank[2] == 0xFFu && bank[3] == 0xFFu)
-        return BANK_STATE_EMPTY;
-
-    if (memcmp(h->magic, "WTB1", 4) != 0 ||
-        h->version != WAVETABLE_BANK_VERSION ||
-        h->header_size != sizeof(WaveTableBankHeader))
-        return BANK_STATE_CORRUPT;
-
-    table_bytes = (uint32_t)h->header_size
-                + (uint32_t)h->preset_count    * sizeof(WaveTableBankPreset)
-                + (uint32_t)h->instrument_count * sizeof(WaveTableBankInstrument)
-                + (uint32_t)h->zone_count      * sizeof(WaveTableBankZone);
-    if (table_bytes > BANK_FLASH_MAX_IMAGE)
-        return BANK_STATE_CORRUPT;
-
-    pcm_off = table_bytes;
-    z = (const WaveTableBankZone *)(bank + (uint32_t)h->header_size
-            + (uint32_t)h->preset_count     * sizeof(WaveTableBankPreset)
-            + (uint32_t)h->instrument_count * sizeof(WaveTableBankInstrument));
-
-    max_end = 0;
-    for (i = 0; i < h->zone_count; i++) {
-        uint32_t off = z[i].sample_offset;
-        uint32_t bytes = ((uint32_t)z[i].sample_len + 1u) * 2u; /* + guard */
-        uint32_t end;
-
-        if (off > BANK_FLASH_MAX_IMAGE - pcm_off)
-            return BANK_STATE_CORRUPT;
-        if (bytes > BANK_FLASH_MAX_IMAGE - pcm_off - off)
-            return BANK_STATE_CORRUPT;
-        end = off + bytes;
-        if (end > max_end)
-            max_end = end;
+    /* 1. A valid upload: metadata length+CRC match the body. */
+    if (m->magic == BANK_META_MAGIC && m->version == BANK_META_VERSION &&
+        m->length >= sizeof(WaveTableBankHeader) &&
+        m->length <= BANK_FLASH_MAX_IMAGE &&
+        bank_header_ok(body) &&
+        bank_flash_crc32(body, m->length) == m->crc) {
+        if (len_out)
+            *len_out = m->length;
+        return BANK_STATE_OK;
     }
 
-    len = pcm_off + max_end + BANK_PCM_GUARD_BYTES;
-    len = (len + 3u) & ~3u;
-    if (len > BANK_FLASH_MAX_IMAGE)
+    /* 2. Factory fallback.  This also covers the one-time migration from the
+     * old layout where the first 512 body bytes sat at BANK_FLASH_START and
+     * now look like "invalid metadata".  A partial upload will not match the
+     * factory CRC, so it cannot be mistaken for a valid bank. */
+    {
+        uint32_t len = g_waveTableBankSize;
+
+        if (len >= sizeof(WaveTableBankHeader) && len <= BANK_FLASH_MAX_IMAGE &&
+            bank_header_ok(body) &&
+            bank_flash_crc32(body, len) == g_waveTableBankCrc) {
+            if (len_out)
+                *len_out = len;
+            return BANK_STATE_OK;
+        }
+    }
+
+    /* 3. Metadata says a bank exists, but the body is neither that bank nor
+     * the factory image: corrupt. */
+    if (m->magic == BANK_META_MAGIC && m->version == BANK_META_VERSION)
         return BANK_STATE_CORRUPT;
 
-    if (len_out)
-        *len_out = len;
-    return BANK_STATE_OK;
+    /* 4. Erased/invalid metadata and no factory body: empty. */
+    if (m->magic == 0xFFFFFFFFu && m->length == 0xFFFFFFFFu &&
+        m->crc == 0xFFFFFFFFu)
+        return BANK_STATE_EMPTY;
+
+    return BANK_STATE_CORRUPT;
 }
 
 int bank_flash_valid(uint32_t *len_out)
@@ -82,11 +102,82 @@ int bank_flash_valid(uint32_t *len_out)
     return bank_flash_state(len_out) == BANK_STATE_OK;
 }
 
+int bank_flash_header_ok(void)
+{
+    return bank_header_ok(bank_flash_body());
+}
+
+static uint32_t bank_page_number(uint32_t offset)
+{
+    return (BANK_FLASH_BODY_ADDR + offset - 0x80000000u) / BANK_FLASH_PAGE_SIZE;
+}
+
+int bank_flash_erase(uint32_t offset, uint32_t len)
+{
+    uint32_t start, end, off;
+
+    if (len == 0 || offset >= BANK_FLASH_MAX_IMAGE ||
+        len > BANK_FLASH_MAX_IMAGE - offset)
+        return -1;
+
+    start = offset & ~BANK_PAGE_MASK;
+    end = (offset + len + BANK_PAGE_MASK) & ~BANK_PAGE_MASK;
+
+    for (off = start; off < end; off += BANK_FLASH_PAGE_SIZE) {
+        if (!flashc_erase_page(bank_page_number(off), false) ||
+            flashc_is_lock_error() || flashc_is_programming_error())
+            return -1;
+    }
+    return 0;
+}
+
+int bank_flash_program(uint32_t offset, const void *data, uint32_t len)
+{
+    if (len == 0 || offset >= BANK_FLASH_MAX_IMAGE ||
+        len > BANK_FLASH_MAX_IMAGE - offset)
+        return -1;
+
+    flashc_memcpy((volatile void *)(uintptr_t)(BANK_FLASH_BODY_ADDR + offset),
+                  data, len, false);
+    if (flashc_is_lock_error() || flashc_is_programming_error())
+        return -1;
+    return 0;
+}
+
+int bank_flash_erase_meta(void)
+{
+    uint32_t page = (BANK_FLASH_START - 0x80000000u) / BANK_FLASH_PAGE_SIZE;
+
+    if (!flashc_erase_page(page, false) ||
+        flashc_is_lock_error() || flashc_is_programming_error())
+        return -1;
+    return 0;
+}
+
+int bank_flash_write_meta(uint32_t length, uint32_t crc)
+{
+    uint8_t page[BANK_FLASH_PAGE_SIZE];
+    bank_meta_t *m = (bank_meta_t *)page;
+
+    memset(page, 0xFF, sizeof(page));
+    m->magic = BANK_META_MAGIC;
+    m->version = BANK_META_VERSION;
+    m->rsvd = 0xFFFFu;
+    m->length = length;
+    m->crc = crc;
+
+    flashc_memcpy((volatile void *)(uintptr_t)BANK_FLASH_START,
+                  page, sizeof(page), true);
+    if (flashc_is_lock_error() || flashc_is_programming_error())
+        return -1;
+    return 0;
+}
+
 int bank_flash_self_test(uint32_t *bad_offset)
 {
     static uint8_t pattern[BANK_FLASH_PAGE_SIZE] __attribute__((aligned(8)));
     const uint32_t page = (BANK_FLASH_SCRATCH_ADDR - 0x80000000u)
-                        / AVR32_FLASHC_PAGE_SIZE;
+                        / BANK_FLASH_PAGE_SIZE;
     volatile const uint8_t *flash =
         (volatile const uint8_t *)BANK_FLASH_SCRATCH_ADDR;
     uint32_t i;
@@ -94,13 +185,12 @@ int bank_flash_self_test(uint32_t *bad_offset)
     if (bad_offset)
         *bad_offset = 0;
 
-    if (bank_flash_body() != (const uint8_t *)BANK_FLASH_START)
+    if (bank_flash_body() != (const uint8_t *)BANK_FLASH_BODY_ADDR)
         return -1;
 
     for (i = 0; i < BANK_FLASH_PAGE_SIZE; i++)
         pattern[i] = (uint8_t)(i * 37u + 0x5Au);
 
-    /* Erase, write, verify, then leave the scratch page erased again. */
     if (!flashc_erase_page(page, false) ||
         flashc_is_lock_error() || flashc_is_programming_error())
         return -2;

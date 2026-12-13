@@ -12,7 +12,8 @@
 #include "app_audio.h"
 #include "app_pot.h"
 #include "app_led.h"
-#include "app_console.h"
+#include "app_download.h"
+#include "spi_flash.h"
 #include "app_midi.h"
 #include "synth_bench.h"
 #include "print_funcs.h"
@@ -51,13 +52,12 @@ static void control_task(void *pv)
 
 	(void)pv;
 	for (;;) {
-		console_service();
+		download_service();
 		midi_service();
 		if (++div >= 10) {          /* ~100 Hz pot sampling */
 			div = 0;
 			g_volume = (uint32_t)pot_read_filtered(POT_ADC_CHANNEL);
 		}
-		console_adc_stream_service();
 		if (++rep >= 1000) {        /* 1 s profile line on the debug UART */
 			audio_stats_t st;
 			rep = 0;
@@ -147,6 +147,7 @@ int main(void)
 	udc_start();
 	udc_attach();
 
+	spi_flash_init();
 	SynthInit(&g_synth);
 	PlayerInit();
 	app_ui_init();
