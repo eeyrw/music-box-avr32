@@ -28,7 +28,8 @@ typedef enum {
     SYNTH_EVT_NOTE_ON = 0,
     SYNTH_EVT_NOTE_OFF = 1,
     SYNTH_EVT_ALL_OFF = 2,      /* silence every voice + reset the compressor */
-    SYNTH_EVT_FLUSH = 3         /* reset the compressor look-ahead state only */
+    SYNTH_EVT_FLUSH = 3,        /* reset the compressor look-ahead state only */
+    SYNTH_EVT_BANK_RELOAD = 4   /* drop cached bank pointers (after upload) */
 } synth_evt_type_t;
 
 typedef struct {

@@ -214,6 +214,12 @@ void audio_task(void *pv)
 					compressor_init(&s_compressor);
 					s_prev_valid = 0;
 					break;
+				case SYNTH_EVT_BANK_RELOAD:
+					/* Runs in the audio task, the only context that walks
+					 * s_bank/s_pcm_base, so the new bank is picked up at the
+					 * next block without racing a render. */
+					SynthBankReload();
+					break;
 				default: break;
 				}
 			}

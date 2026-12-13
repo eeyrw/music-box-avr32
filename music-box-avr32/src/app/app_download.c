@@ -22,6 +22,7 @@
 #include "udi_cdc.h"
 #include "app_download.h"
 #include "app_audio.h"
+#include "app_ui.h"
 #include "BankFlash.h"
 #include "Player.h"
 #include "SynthCore.h"
@@ -141,6 +142,47 @@ static int rx_get(uint8_t *c)
     return 1;
 }
 
+/* Transport commands are serialized through the Player task; the download
+ * task must not call PlayerPlay/Stop directly while PlayerTask is advancing
+ * the timeline. */
+static int player_cmd(unsigned char event)
+{
+    QueueHandle_t q = app_ui_button_queue();
+
+    if (q == NULL)
+        return 0;
+    return xQueueSend(q, &event, pdMS_TO_TICKS(10)) == pdPASS;
+}
+
+static int player_stop_wait(void)
+{
+    uint32_t i;
+
+    if (g_flash_busy)
+        return 0;
+    if (!player_cmd(UI_KEY3_LONG))
+        return 0;
+    for (i = 0; i < 100; i++) {
+        if (PlayerStatus() == STATUS_STOP)
+            return 1;
+        vTaskDelay(1);
+    }
+    return 0;
+}
+
+static int queue_bank_reload(void)
+{
+    synth_evt_t evt;
+    QueueHandle_t q = PlayerNoteQueue();
+
+    if (q == NULL)
+        return 0;
+    evt.type = SYNTH_EVT_BANK_RELOAD;
+    evt.note = 0;
+    evt.velocity = 0;
+    return xQueueSend(q, &evt, pdMS_TO_TICKS(20)) == pdPASS;
+}
+
 static void bank_abort(const char *why)
 {
     dl_puts(why);
@@ -159,10 +201,13 @@ static void bank_start(uint32_t len, uint32_t expected_crc)
         return;
     }
 
-    /* Stop first, then let the audio task drain the all-off event before the
-     * flash controller stalls the CPU. */
+    /* Stop through the Player task, wait until it reports STOP, then latch
+     * busy and let the audio task drain the all-off event. */
+    if (!player_stop_wait()) {
+        dl_puts("ERR busy\r\n");
+        return;
+    }
     g_flash_busy = 1;
-    PlayerStop();
     for (i = 0; i < 20; i++)
         vTaskDelay(1);
 
@@ -209,7 +254,8 @@ static void bank_finish(void)
         return;
     }
 
-    SynthBankReload();
+    if (!queue_bank_reload())
+        SynthBankReload();      /* fallback if the audio queue is full */
     s_mode = DL_IDLE;
     s_page_len = 0;
     g_flash_busy = 0;
@@ -240,8 +286,11 @@ static void spi_start(uint32_t addr, uint32_t len, uint32_t expected_crc)
         return;
     }
 
+    if (!player_stop_wait()) {
+        dl_puts("ERR busy\r\n");
+        return;
+    }
     g_flash_busy = 1;
-    PlayerStop();
     for (i = 0; i < 20; i++)
         vTaskDelay(1);
 
@@ -297,7 +346,7 @@ static void spi_finish(void)
     spi_flash_set_yield(0);
     g_flash_busy = 0;
     dl_puts("OK\r\n");
-    PlayerPlay();       /* PIC32 do_write restarts from score 0 */
+    (void)player_cmd(UI_PLAY_FROM_START);   /* PIC32 do_write restarts score 0 */
 }
 
 static void spi_service(void)
@@ -372,20 +421,15 @@ static void handle_line(char *line)
         dl_u32(blen);
         dl_puts("\r\n");
     } else if (*p == 'P' || *p == 'p') {
-        PlayerPlay();
-        dl_puts("OK\r\n");
+        dl_puts(player_cmd(UI_PLAY_FROM_START) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'S' || *p == 's') {
-        PlayerStop();
-        dl_puts("OK\r\n");
+        dl_puts(player_cmd(UI_KEY3_LONG) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'N' || *p == 'n') {
-        PlayerNext(1);
-        dl_puts("OK\r\n");
+        dl_puts(player_cmd(UI_KEY2_SHORT) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'B' || *p == 'b') {
-        PlayerNext(-1);
-        dl_puts("OK\r\n");
+        dl_puts(player_cmd(UI_KEY3_SHORT) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'T' || *p == 't') {
-        PlayerToggle();
-        dl_puts("OK\r\n");
+        dl_puts(player_cmd(UI_KEY1_SHORT) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'H' || *p == 'h') {
         dl_puts("I | X <len> <crc32> | W <addr> <len> <crc32> | K | P S N B T\r\n");
     } else {

@@ -12,7 +12,7 @@
 | `app_ui_button_task` | 3 | 256 words / 1 KB | 按键 5 ms 采样/去抖 | `vTaskDelayUntil` |
 | `led_task` | 3 | 256 words / 1 KB | VU/状态 LED 2 ms 刷新 | `vTaskDelay` |
 | `PlayerTask` | 2 | 512 words / 2 KB | 曲谱时间线、按键事件 | `vTaskDelay(1)` + 实际 tick 差补偿 |
-| `control_task` | 2 | 2048 words / 8 KB | CDC 下载、MIDI、电位器、1 s 调试行 | `vTaskDelay(1)` |
+| `control_task` | 2 | 1024 words / 4 KB | CDC 下载、MIDI、电位器、1 s 调试行 | `vTaskDelayUntil` |
 | idle | 0 | 1024 words / 4 KB | 空闲；USB ISR 也落在当前任务栈 | — |
 
 队列：
@@ -22,13 +22,21 @@
 - `udi_midi` RX：512 B 环形；`udi_cdc` RX/TX：ASF 内部双缓冲。
 - `udi_audio` capture ring：2048 mono samples，SPSC（audio task 写、USB SOF ISR 读）。
 
-实测：
+审计时（修复前）实测：
 
 ```text
 uxCurrentNumberOfTasks = 6
 xFreeBytesRemaining = 1120
 xMinimumEverFreeBytesRemaining = 1120
 ```
+
+Round-2 把 control stack 从 8 KB 降到 4 KB，并把 heap/high-water 接入 UART 后：
+
+```text
+heap=5216 hwa=1453 hwp=450 hwc=939 hwb=197 hwl=205
+```
+
+（hwa/hwp/hwc/hwb/hwl 是各任务最小剩余栈，单位 words；数字越大越安全。）
 
 ## 2. 做得好的地方
 
@@ -44,40 +52,28 @@ xMinimumEverFreeBytesRemaining = 1120
 
 ## 3. 主要问题
 
-### P1 — 堆只剩 1120 B，任务栈预算偏紧
+### P1 — 堆/栈预算（Round-2 已缓解）
 
-- `configTOTAL_HEAP_SIZE = 24 KB`，6 个任务栈合计约 22 KB，另有 TCB/队列；
-  实测 `xFreeBytesRemaining = 1120`，`xMinimumEverFreeBytesRemaining` 也是 1120。
-- 再增加一个下载任务、放大队列或增加栈，很容易触发 `vApplicationMallocFailedHook()`。
-- `control_task` 8 KB 明显偏大（它只做 CDC/MIDI/电位器/打印）；`audio_task` 6 KB、
-  idle 4 KB 是有理由的，但应该用 high-water mark 验证。
+- 修复前：`configTOTAL_HEAP_SIZE=24 KB`，6 个任务栈约 22 KB，
+  `xFreeBytesRemaining=1120`。
+- 修复后：control stack 8 KB → 4 KB，heap **5216 B**；UART 每行输出
+  `heap= hwa= hwp= hwc= hwb= hwl=`。
+- 实测 high-water：audio 1536 栈还剩 **1453 words**，Player 512 剩 **450**，
+  control 1024 剩 **939**，button/led 256 各剩 **197/205**。
+- 这说明 audio/Player/control 仍有较大余量；后续可以继续缩 audio（1536→1024）
+  或 Player（512→256），但 control 在执行 bank 写时还有 512 B 临时页缓冲，
+  暂不继续压。
 
-**建议**：
+**建议**：把诊断留在调试行里，观察加载/上传时的 `hwc` 最低值后再决定是否继续缩。
 
-1. 把 `uxTaskGetStackHighWaterMark()` 接到物理 UART 调试行；
-2. 实测后把 `control_task` 降到 1024 words（4 KB），必要时 `PlayerTask` 降到 384–512；
-3. 腾出的 heap 留给下载任务/更大的 MIDI 队列；
-4. 若仍紧张，考虑 `configTOTAL_HEAP_SIZE` 加到 28 KB（SRAM 96 KB，当前 bss 约 44 KB，仍有空间）。
+### P1 — Player/下载命令跨任务直接调用（Round-2 已修复）
 
-### P1 — Player/下载命令跨任务直接调用
-
-`app_download.c` 在 control task 里直接调用：
-
-- `PlayerStop()` / `PlayerPlay()` / `PlayerNext()` / `PlayerToggle()`
-- `PlayerScoreCount()`（`I` 命令）
-- `SynthBankReload()`（上传完成）
-
-而 `PlayerTask` 同时在推进 `s_player`、`s_sscr`、`s_index`，audio task 可能在读
-`s_pcm_base`/`s_pcm_bytes`。这些调用没有命令队列或互斥，属于逻辑竞争。
-
-**建议**：
-
-- 下载命令改成向 `app_ui_button_queue()` 投递 `UI_PLAY_FROM_START`、
-  `UI_KEY3_LONG`、`UI_KEY2_SHORT` 等事件，由 PlayerTask 统一执行；
-- `X` 上传顺序改为：先投递 stop 事件，等 `PlayerStatus()==STOP`，再置
-  `g_flash_busy=1`，然后擦写；不要先置 busy（PlayerTask 会忽略 stop 事件）；
-- `SynthBankReload()` 最好由 audio task 在下一次块开始时执行，或至少等
-  audio 处理完 all-off 后的通知/延迟再调用。当前 20 ms 延迟是启发式。
+- `P/S/N/B/T` 现在只向 `app_ui_button_queue()` 投递事件，由 PlayerTask 执行；
+- `X/W` 先投递 stop，等 `PlayerStatus()==STATUS_STOP`，再置 `g_flash_busy=1`，
+  然后擦写；
+- 上传完成不再从 control task 直接 `SynthBankReload()`，而是投递
+  `SYNTH_EVT_BANK_RELOAD`，由 audio task 在下次排空事件时执行；
+- 仅 `PlayerScoreCount()`（`I` 命令）仍是只读直接调用，风险低。
 
 ### P1 — CDC 下载在 control task 里可能无限阻塞
 
@@ -93,15 +89,10 @@ xMinimumEverFreeBytesRemaining = 1120
 - 下载期间 `g_flash_busy` 已经能阻止 Player 起播，但不应阻止 MIDI/按键的
   基本服务。
 
-### P2 — 周期性任务用 `vTaskDelay` 而不是 `vTaskDelayUntil`
+### P2 — 周期性任务用 `vTaskDelay` 而不是 `vTaskDelayUntil`（Round-2 已修复）
 
-- `control_task`：`vTaskDelay(1)` + 工作，实际周期略大于 1 ms，电位器 10 次
-  采样不是严格 10 ms；
-- `led_task`：`vTaskDelay(2)`，长期会漂移；
-- `PlayerTask` 用实际 tick 差补偿，时间线本身不漂，但唤醒相位会漂。
-
-**建议**：`control_task`/`led_task` 改用 `vTaskDelayUntil(&last, period)`；
-PlayerTask 保持“实际 elapsed”方式（它已经按 tick 差推进）。
+- `control_task`、`led_task` 已改为 `vTaskDelayUntil`；
+- `PlayerTask` 保持“实际 elapsed”方式（按 tick 差推进，时间线不漂）。
 
 ### P2 — ISR 唤醒没有立即 yield
 

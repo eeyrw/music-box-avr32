@@ -44,11 +44,18 @@ static void amp_enable(void)
 	gpio_set_gpio_pin(CODEC_SD_PIN);
 }
 
-/* Low-priority housekeeping: CDC console, USB-MIDI, volume pot. */
+static TaskHandle_t s_audio_task;
+static TaskHandle_t s_player_task;
+static TaskHandle_t s_ctl_task;
+static TaskHandle_t s_btn_task;
+static TaskHandle_t s_led_task;
+
+/* Low-priority housekeeping: CDC download, USB-MIDI, volume pot. */
 static void control_task(void *pv)
 {
 	uint32_t div = 0;
 	uint32_t rep = 0;
+	TickType_t last = xTaskGetTickCount();
 
 	(void)pv;
 	for (;;) {
@@ -89,33 +96,44 @@ static void control_task(void *pv)
 					print_dbg(" sf="); print_dbg_ulong(udi_audio_capture_sofs());
 					print_dbg(" wr="); print_dbg_ulong(udi_audio_capture_written());
 				}
+				print_dbg(" heap=");  print_dbg_ulong((unsigned long)xPortGetFreeHeapSize());
+				print_dbg(" hwa=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_audio_task));
+				print_dbg(" hwp=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_player_task));
+				print_dbg(" hwc=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_ctl_task));
+				print_dbg(" hwb=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_btn_task));
+				print_dbg(" hwl=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_led_task));
 				print_dbg("\r\n");
 			}
 		}
-		vTaskDelay(pdMS_TO_TICKS(1));
+		vTaskDelayUntil(&last, pdMS_TO_TICKS(1));
 	}
 }
 
 /* Heartbeat/LED task: drives the VU + breath + status LEDs (PIC32 app_ui). */
 static void led_task(void *pv)
 {
+	TickType_t last = xTaskGetTickCount();
+
 	(void)pv;
 	for (;;) {
 		app_ui_led_update();
-		vTaskDelay(pdMS_TO_TICKS(2));
+		vTaskDelayUntil(&last, pdMS_TO_TICKS(2));
 	}
 }
 
 /* Create a task and stop loudly if the heap is exhausted. */
-static void create_task(TaskFunction_t fn, const char *name,
-                        configSTACK_DEPTH_TYPE depth, UBaseType_t prio)
+static TaskHandle_t create_task(TaskFunction_t fn, const char *name,
+                                configSTACK_DEPTH_TYPE depth, UBaseType_t prio)
 {
-	if (xTaskCreate(fn, name, depth, NULL, prio, NULL) != pdPASS) {
+	TaskHandle_t handle = NULL;
+
+	if (xTaskCreate(fn, name, depth, NULL, prio, &handle) != pdPASS) {
 		print_dbg("TASK FAIL: ");
 		print_dbg(name);
 		print_dbg("\r\n");
 		for (;;) { }
 	}
+	return handle;
 }
 
 int main(void)
@@ -153,11 +171,11 @@ int main(void)
 	app_ui_init();
 	audio_start();
 
-	create_task(audio_task, "audio", 1536, 4);
-	create_task(PlayerTask, "player", 512, 2);
-	create_task(control_task, "ctl", 2048, 2);
-	create_task(app_ui_button_task, "btn", 256, 3);
-	create_task(led_task, "led", 256, 3);   /* below audio: it must not preempt the render */
+	s_audio_task  = create_task(audio_task, "audio", 1536, 4);
+	s_player_task = create_task(PlayerTask, "player", 512, 2);
+	s_ctl_task    = create_task(control_task, "ctl", 1024, 2);
+	s_btn_task    = create_task(app_ui_button_task, "btn", 256, 3);
+	s_led_task    = create_task(led_task, "led", 256, 3);
 
 	vTaskStartScheduler();
 	for (;;) { }

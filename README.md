@@ -89,10 +89,10 @@ $env:PYTHONPATH = "pyedbglib-fork;pymcuprog-fork"
 
 ```
 cpu=.. s=.. i=.. pk=.. cl=.. vol=.. v=.. u=.. fc=.. imax=.. fmax=..
-ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=..
+ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=.. heap=.. hwa=.. hwp=.. hwc=.. hwb=.. hwl=..
 ```
 
-其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
+其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数；`heap` 是剩余 FreeRTOS heap，`hwa/hwp/hwc/hwb/hwl` 分别是 audio/player/control/button/led 任务的最小剩余栈（words）。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
 
 CDC 现在不再输出调试信息，而是 **WaveTableBank / SSPL 下载口**（PIC32 兼容协议）。
 调试信息只走上面的物理 UART。CDC 协议：
