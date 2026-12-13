@@ -498,4 +498,5 @@ JTAGICE3 的 USB PID 是 `0x2140`，FW 3.x 起才实现本文协议；本项目�
 - `docs/AT32UC3B.pdf`：AT32UC3B 数据手册（内存映射、FLASHC 14.8、OCD 27.3）
 - `docs/AVR32UC_TRM_32002F.pdf`：AVR32UC Technical Reference Manual（OCD 寄存器、断点、DINST/DPC）
 - `docs/edbg.pdf`：EDBG-based Tools Protocols（AVR32 Generic Protocol 第 6 章）
-- Atmel Studio DFP：`D:\Atmel\Studio\7.0\packs\atmel\UC3B_DFP\1.0.29`（ATDF 与寄存器头文件）
+- Atmel Studio DFP：`D:\Atmel\Studio\7.0\packs\atmel\UC3B_DFP\1.0.29`；
+  构建所需头文件已裁剪并内置到 `music-box-avr32/src/DFP/AT32UC3B0512/`

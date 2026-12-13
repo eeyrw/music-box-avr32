@@ -207,7 +207,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>
@@ -268,7 +268,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>
@@ -313,7 +313,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>
@@ -372,7 +372,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>
@@ -434,7 +434,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>
@@ -480,7 +480,7 @@
             <Value>../src/FreeRTOS/portable/GCC_AVR32_UC3</Value>
             <Value>../src/FreeRTOS/compat</Value>
             <Value>../src/config</Value>
-            <Value>%24(PackRepoDir)\atmel\UC3B_DFP\1.0.29\include\AT32UC3B0512</Value>
+            <Value>../src/DFP/AT32UC3B0512</Value>
             <Value>../src/ASF/avr32/drivers/usart</Value>
             <Value>../src/ASF/avr32/utils/debug</Value>
             <Value>../src/ASF/common/boards</Value>

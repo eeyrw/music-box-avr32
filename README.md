@@ -52,7 +52,16 @@ $cmake = 'D:\CMake\bin\cmake.exe'
 & $cmake --build build_cmake          # 产物 build_cmake/music-box-avr32.elf/.hex
 ```
 
-需要 Atmel AVR32 工具链 `avr32-gnu-toolchain 4.4.7` 与 `UC3B_DFP 1.0.29`（路径见 `CMakeLists.txt` 顶部）。
+只需要 Atmel AVR32 工具链 `avr32-gnu-toolchain 4.4.7`。UC3B 设备头文件（DFP 1.0.29）
+已裁剪并内置到 `music-box-avr32/src/DFP/AT32UC3B0512/`，不再依赖 Atmel Studio 的
+外部 `UC3B_DFP` pack；`CMakeLists.txt` 默认指向该本地副本。
+
+Linux/WSL 构建：
+
+```bash
+cmake -S . -B build_linux_cmake -G Ninja
+cmake --build build_linux_cmake
+```
 
 **Atmel Studio**：打开 `music-box-avr32.atsln`（`.cproj` 已更新到新目录结构）。
 
