@@ -9,9 +9,22 @@
 #include <asf.h>
 #include "app_midi.h"
 #include "Player.h"
+#include "app_ui.h"
 
 static uint8_t s_tail[3];
 static uint8_t s_tail_n;
+
+static void midi_emit(uint8_t type, uint8_t note, uint8_t velocity);
+
+static void midi_panic(void)
+{
+	QueueHandle_t bq = app_ui_button_queue();
+	unsigned char stop = UI_KEY3_LONG;
+
+	if (bq != NULL)
+		(void)xQueueSend(bq, &stop, pdMS_TO_TICKS(2));
+	midi_emit(SYNTH_EVT_ALL_OFF, 0, 0);
+}
 
 static void midi_emit(uint8_t type, uint8_t note, uint8_t velocity)
 {
@@ -54,6 +67,15 @@ void midi_service(void)
 				midi_emit(SYNTH_EVT_NOTE_OFF, note & 0x7F, 0);
 		} else if (cin == 0x8 && (status & 0xF0) == 0x80) {
 			midi_emit(SYNTH_EVT_NOTE_OFF, note & 0x7F, 0);
+		} else if (cin == 0xB && (status & 0xF0) == 0xB0) {
+			/* Channel mode: 120 = All Sound Off, 123 = All Notes Off.
+			 * Both are treated as a hard panic so an interrupted MIDI
+			 * player cannot leave a voice stuck. */
+			if (note == 120 || note == 123)
+				midi_panic();
+		} else if (status == 0xFF) {
+			/* System Reset (USB-MIDI CIN 0xF). */
+			midi_panic();
 		}
 	}
 

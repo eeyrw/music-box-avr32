@@ -103,9 +103,11 @@ X <len> <crc32>       -> 烧写内部 WaveTableBank（R + payload -> OK）
 W <addr> <len> <crc32>-> 烧写外部 SPI Flash 曲谱库（预留）
 K                     -> bank state=<0|1|2> len=<bytes>
 F                     -> 注入测试故障（UART FAULT -> WDT 复位 -> PREV FAULT）
+A                     -> panic：停止播放并关闭所有 voice
 ```
 
-主机脚本：`tools/upload_bank.py`、`tools/upload_sspl.py`。详见
+主机脚本：`tools/upload_bank.py`、`tools/upload_sspl.py`、`tools/panic.py`；
+播放 MIDI 可用 `tools/play_midi.sh file.mid`（退出/中断时自动 panic）。详见
 `docs/BANK_DOWNLOAD_PROTOCOL.md`。
 
 ---

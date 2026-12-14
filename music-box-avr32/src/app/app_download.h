@@ -11,6 +11,7 @@
  *                            chip is optional and auto-detected)
  *   K                     -> bank state=<0|1|2> len=<bytes>
  *   P/S/N/B/T             -> playback play/stop/next/prev/toggle, reply OK
+ *   A                     -> panic: stop + all notes off
  *   F                     -> inject a test fault (WDT reset + PREV report)
  *   H                     -> help
  *

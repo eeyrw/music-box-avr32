@@ -61,7 +61,7 @@ SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
 
 - **CDC 下载口** + USB-MIDI（双向 bulk）+ UAC1 单声道麦克风（等时 IN），各带 IAD。CDC 不再输出调试信息；调试走物理 UART。
 - 麦克风：Asynchronous IN，描述符声明 **32000 Hz**、`wMaxPacketSize 66`；每 SOF 发 31/32/33 个样本（正常 32），预提交避免 IN token 无数据。
-- MIDI：`udi_midi` RX 用 **512 B 环形缓冲**（单包到达间隔<1 ms 也不丢 NoteOff）；`app_midi` 解析 4 字节事件包，`xQueueSend` 允许短暂阻塞，避免队列满丢 NoteOff。
+- MIDI：`udi_midi` RX 用 **512 B 环形缓冲**（单包到达间隔<1 ms 也不丢 NoteOff）；`app_midi` 解析 4 字节事件包，`xQueueSend` 允许短暂阻塞，避免队列满丢 NoteOff。CC120/CC123 与 System Reset 触发 panic；CDC `A` 提供不依赖 MIDI 端口的全关路径。
 - 改动描述符后需在 Windows **删除/重插设备**重新枚举。
 
 ## 5. 诊断

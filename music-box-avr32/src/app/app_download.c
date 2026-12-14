@@ -172,6 +172,19 @@ static int player_stop_wait(void)
     return 0;
 }
 
+static int queue_all_off(void)
+{
+    synth_evt_t evt;
+    QueueHandle_t q = PlayerNoteQueue();
+
+    if (q == NULL)
+        return 0;
+    evt.type = SYNTH_EVT_ALL_OFF;
+    evt.note = 0;
+    evt.velocity = 0;
+    return xQueueSend(q, &evt, pdMS_TO_TICKS(20)) == pdPASS;
+}
+
 static int queue_bank_reload(void)
 {
     synth_evt_t evt;
@@ -432,12 +445,17 @@ static void handle_line(char *line)
         dl_puts(player_cmd(UI_KEY3_SHORT) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'T' || *p == 't') {
         dl_puts(player_cmd(UI_KEY1_SHORT) ? "OK\r\n" : "ERR busy\r\n");
+    } else if (*p == 'A' || *p == 'a' || *p == '!') {
+        /* Panic: stop the score and hard-silence every voice.  This works
+         * even when the MIDI port is held open by a player or a stuck host. */
+        (void)player_cmd(UI_KEY3_LONG);
+        dl_puts(queue_all_off() ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'F' || *p == 'f') {
         /* The reset follows immediately; a CDC reply cannot be flushed with
          * interrupts disabled, so the UART fault report is the acknowledgement. */
         mb_fault_halt(MB_FAULT_TEST, "cdc");
     } else if (*p == 'H' || *p == 'h') {
-        dl_puts("I | X <len> <crc32> | W <addr> <len> <crc32> | K | P S N B T | F\r\n");
+        dl_puts("I | X <len> <crc32> | W <addr> <len> <crc32> | K | P S N B T | A | F\r\n");
     } else {
         dl_puts("ERR cmd\r\n");
     }

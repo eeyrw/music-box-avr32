@@ -27,6 +27,7 @@
 | `K` | `bank state=<0 empty|1 ok|2 corrupt> len=<bytes>\r\n` |
 | `P` / `S` | 播放 / 停止 |
 | `N` / `B` / `T` | 下一首 / 上一首 / 播放暂停切换 |
+| `A` | panic：停止播放 + 关闭所有 voice（MIDI 端口被占用时仍可用） |
 | `F` | 注入一次测试故障：打印 `FAULT code=99`，WDT 复位，下次启动打印 `PREV FAULT` |
 | `H` | 帮助 |
 
@@ -120,6 +121,13 @@ struct {
 
 注意：AVR32 硬件 SPI0 的固定 MOSI 是 PA14、MISO 是 PA25，和板子的
 Flash 网标正好相反，所以驱动必须 **GPIO bit-bang**（Mode 0，MSB first）。
+
+### Panic / All Off
+
+- MIDI CC120（All Sound Off）与 CC123（All Notes Off）都会触发硬 panic；
+- CDC `A` 命令走下载口，不受 USB-MIDI 端口占用影响；
+- `tools/panic.py` 发 CDC panic；`tools/play_midi.sh` 在正常结束、Ctrl-C 或 kill
+  时自动调用它。
 
 ## 5. 主机工具
 
