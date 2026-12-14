@@ -14,7 +14,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 
 - **合成器（BankSynth）**：Flash 中的大端波表库，`SynthStep()` 每 8 样本步进一次，24 声部；热路径为手写 AVR32 汇编 `SynthRender_avr32.S`。
 - **渲染路径**：`SynthStep` → 压缩器（可旁路）→ 音量 → DAC 半缓冲（立体声）；同一批样本作为**预音量混音**喂给 USB 麦克风与 LED VU。
-- **RTOS**：FreeRTOS，音频任务优先级 4（最高），按键/LED 3，Player/控制 2；PDCA 半块中断唤醒音频任务。
+- **RTOS**：FreeRTOS，音频任务优先级 4（最高），按键/LED 3，Player/控制 2，CDC 下载 1；PDCA 半块中断唤醒音频任务。
 - **输出**：SSC I2S 主机，PDCA 双缓冲（2×256 帧 = 8 ms/半块），TF 帧对齐启动。
 - **输入/控制**：3 个用户按键（去抖 + 短按/长按）、电位器音量（ADC + IIR）、两路 PWM LED（INDICATOR VU / STATUS 状态）。
 - **USB**：CDC 下载口 + MIDI + UAC1 麦克风复合；麦克风声明 **32000 Hz**、**Asynchronous 等时 IN**（`bmAttributes=0x05`，无反馈端点），`wMaxPacketSize=66`。I2S 与 USB SOF 独立，packetizer 每帧按环形缓冲水位发送 31/32/33 个样本（正常 32），由主机适应设备时钟。
@@ -27,7 +27,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 music-box-avr32/
 ├─ music-box-avr32.atsln / .cproj        # Atmel Studio 工程（与 CMake 源列表同步）
 ├─ src/
-│  ├─ app/      main.c, app_audio, app_pot, app_led, app_download, app_midi, app_ui, prof_timer.h
+│  ├─ app/      main.c, app_audio, app_pot, app_led, app_download, app_fault, app_midi, app_ui, prof_timer.h
 │  ├─ synth/    SynthCore, SynthRender_avr32.S, SynthConfig.h, SynthTables.h, WaveTableBank.h,
 │  │            compressor, audio_gain, synth_bench
 │  ├─ score/    Player (曲谱/时序/RTOS 任务), sscr_player.c (SSCR 解析), sspl_data, sspl_player
@@ -89,10 +89,10 @@ $env:PYTHONPATH = "pyedbglib-fork;pymcuprog-fork"
 
 ```
 cpu=.. s=.. i=.. pk=.. cl=.. vol=.. v=.. u=.. fc=.. imax=.. fmax=..
-ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=.. heap=.. hwa=.. hwp=.. hwc=.. hwb=.. hwl=..
+ud=.. uu=.. up=.. ef=.. lv=.. en=.. sf=.. wr=.. heap=.. hwa=.. hwp=.. hwc=.. hwd=.. hwb=.. hwl=..
 ```
 
-其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数；`heap` 是剩余 FreeRTOS heap，`hwa/hwp/hwc/hwb/hwl` 分别是 audio/player/control/button/led 任务的最小剩余栈（words）。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
+其中 `s` 每 `SynthStep` 周期数、`i` 半块间隔、`pk/cl` DAC 峰值/削波、`v` 声部数、`ud/uu` USB 环形丢块/欠载、`lv` 水位、`sf/up` SOF/发包数、`wr` 实际写入样本数；`heap` 是剩余 FreeRTOS heap，`hwa/hwp/hwc/hwd/hwb/hwl` 分别是 audio/player/control/download/button/led 任务的最小剩余栈（words）。`app_audio.c` 里 `DAC_TEST_DC` 可切成恒定 DC 做 DAC 通路隔离。
 
 CDC 现在不再输出调试信息，而是 **WaveTableBank / SSPL 下载口**（PIC32 兼容协议）。
 调试信息只走上面的物理 UART。CDC 协议：
@@ -102,6 +102,7 @@ I                     -> INFO size=<SPI bytes> count=<scores>
 X <len> <crc32>       -> 烧写内部 WaveTableBank（R + payload -> OK）
 W <addr> <len> <crc32>-> 烧写外部 SPI Flash 曲谱库（预留）
 K                     -> bank state=<0|1|2> len=<bytes>
+F                     -> 注入测试故障（UART FAULT -> WDT 复位 -> PREV FAULT）
 ```
 
 主机脚本：`tools/upload_bank.py`、`tools/upload_sspl.py`。详见
@@ -113,6 +114,7 @@ K                     -> bank state=<0|1|2> len=<bytes>
 
 - **时钟**：Rev2 使用 19.2 MHz 晶振，PLL0 8/3 = 51.2 MHz、SSC DIV=25 → 精确 32000 Hz；PLL1 5/2 = 48 MHz → USB。UAC1 采用 Asynchronous IN，packetizer 的 31/32/33 样本帧只用于吸收主机 SOF 与 I2S 的 ppm 级漂移，正常情况下以 32 样本/帧为主。
 - **偷音咔哒**：并发声部超过 `POLY_NUM` 时轮询抢占仍在发声的声部会有台阶；系统性修复（交叉淡出）暂缓。
+- **故障处理**：断言/栈溢出/heap 失败锁存到 SRAM `0x16F00`，UART 报告后 WDT 复位；下次启动打印 `PREV FAULT`。外部 SPI 曲谱库芯片未焊接，`W` 上传待装板后实测。
 
 ---
 

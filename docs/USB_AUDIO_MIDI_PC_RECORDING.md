@@ -106,30 +106,32 @@ AVR32716 明确指出并处理了这些点：
 3. **Phase 2 — USB Audio（UAC1 麦克风/声卡）实现直录**
    - 引入 ASF audio device 类，裁剪为本板：仅 **capture（device→host，等时 IN）**（或再加 playback）。
    - 采样率策略按第 4 节三选一（声明实际率 / 选可整除率 / 加 CS2200）。
-   - 用 **Method A（环形缓冲 + 按 SOF 每 1 ms 取 N 样本，按水位补/删样本）** 做初版；追求极致再加时钟合成器。
+   - 用 **异步 IN + 2048 样本 SPSC 环形 + PI 水位控制**：每 SOF 按水位发
+     31/32/33 个样本（正常 32），帧率微调 ±100 per-mille；IN 包预提交。
 4. **Phase 3 — 复合 Audio + MIDI**（IAD 描述符），一根线同时录音+控制。
 
-### 直录数据通路（Phase 2）
+### 直录数据通路（当前实现）
 ```
-SynthAsmFrame() 填充 AudioBuffer 半区
-        │  (PDCA ISR 里，SSC 时间线)
+audio_task 渲染半块（256 帧 / 8 ms）
         ├──────────────► SSC/PDCA → I2S DAC → 喇叭
-        └──复制同一批样本──► USB 音频环形缓冲（生产者）
-                                   │
-                         每 1 ms SOF 取 32 样本（消费者）
-                                   │  水位过高/过低 → 删除/插入 1 个样本（Method A）
+        └── RawOutBuffer → udi_audio_capture_write()
+                                   │ 2048-sample SPSC ring（生产者）
+                         每 1 ms USB SOF（SOF ISR，消费者）
+                                   │ PI 水位控制：31/32/33 样本帧
+                                   │ 预提交 IN 包，避免 IN token 空转
                                    ▼
-                         USB 等时 IN 端点 → PC（录音）
+                         USB 等时 IN 端点 0x86 → PC（录音）
 ```
-- 生产者=SSC 时钟，消费者=USB SOF 主机时钟，二者同源于 OSC0 但分频不同 → 用环形缓冲吸收，Method A 做微调。
+- 生产者=SSC/PDCA 时钟，消费者=USB SOF 主机时钟；PI 环按水位把读相位
+  微调 ±100 per-mille，产生偶发的 31/33 样本帧，而不是删/插样本。
 - 静音/underrun 时补 0；溢出时丢样本。
 
-### 端点/描述符规划（Composite 目标）
+### 端点分配（已实现）
 - EP0：控制。
-- AudioControl 接口（无端点）+ AudioStreaming 接口：**ISO IN 0x81**（capture）。
-- MIDIStreaming 接口：**BULK IN 0x82 / BULK OUT 0x02**。
-- 可选：AudioStreaming **ISO OUT 0x01**（PC→设备播放）。
-- 合计 ≤ 5 个端点，7 个足够。用 **IAD** 组合成单一复合设备。
+- CDC：COMM **0x83**，data **IN 0x81 / OUT 0x02**（下载口）。
+- MIDIStreaming：**BULK IN 0x84 / BULK OUT 0x05**。
+- AudioStreaming：**ISO IN 0x86**（capture，Asynchronous）。
+- 共 6 个数据端点；用 **IAD** 组合成单一复合设备。
 
 ---
 

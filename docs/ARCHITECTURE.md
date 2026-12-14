@@ -11,7 +11,8 @@
 src/
 ├─ app/      main.c（初始化+任务创建）、app_audio（SSC/PDCA、音频任务、profiler）、
 │            app_pot（ADC+IIR）、app_led（PWM 初始化）、app_download（CDC 下载协议）、
-│            app_midi（USB-MIDI→音符队列）、app_ui（按键+双 LED）、prof_timer.h（TC2 profiler）
+│            app_midi（USB-MIDI→音符队列）、app_ui（按键+双 LED）、app_fault（故障锁存/WDT 复位）、
+│            prof_timer.h（TC2 profiler）
 ├─ synth/    SynthCore（合成器/发声单元/包络/滤波/声部分配）、SynthRender_avr32.S（热路径）、
 │            SynthConfig.h、SynthTables.h、WaveTableBank.h、compressor（压缩器）、
 │            audio_gain（dB→Q15 增益）、synth_bench（可选启动 bench）
@@ -32,10 +33,12 @@ src/
 | `app_ui_button_task` | 3 | 5 ms 采样 3 键，去抖/短按/长按 → 按键事件队列 |
 | `led_task` | 3 | 2 ms 更新 INDICATOR VU / STATUS 状态灯 |
 | `PlayerTask` | 2 | 消费按键事件 + 1 ms 推进曲谱时序 → 音符事件队列 |
-| `control_task` | 2 | CDC 下载协议、`midi_service()`、电位器采样、1 s P 行 |
+| `control_task` | 2 | `midi_service()`、电位器采样、1 s P 行 |
+| `download_task` | 1 | CDC 下载协议、bank 擦写、SPI 曲谱上传（384 words） |
 
 - 音频最高优先级；LED/按键低于音频，避免抢占渲染。
 - **上电默认不播放曲谱**（`main.c` 不再调用 `PlayerPlay()`），设备静音启动，仅响应 USB-MIDI 与按键。KEY1 可手动起播曲谱。
+- 致命故障（断言/栈溢出/heap 失败）锁存到 SRAM `0x16F00`，UART 打印后 WDT 复位；下次启动打印 `PREV FAULT`。
 
 ## 3. 音频数据流
 
@@ -61,9 +64,10 @@ SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
 
 ## 5. 诊断
 
-调试 UART（1 Mbaud）每秒一行（字段见 `README.md`）。关键技术点：
+调试 UART（1 Mbaud）每秒一行（字段见 `README.md`，含各任务 `hwa/hwp/hwc/hwd/hwb/hwl`）。关键技术点：
 - **PCCNT 在 UC3B 不可用**（数据手册标注 Unused）；profiler 改用 **TC 通道 2**（`TIMER_CLOCK3=MCK/8=6 MHz` 自由运行），`PROF_TC_SCALE=8`，不占用 RTOS 的 COUNT/COMPARE。
 - `DAC_TEST_DC`（`app_audio.c`）可输出恒定 DC，用于隔离 DAC/PDCA/功放通路。
+- fault 锁存/回放与 CDC `F` 自检命令见 `BANK_DOWNLOAD_PROTOCOL.md` §7。
 
 ## 6. 已知问题
 
