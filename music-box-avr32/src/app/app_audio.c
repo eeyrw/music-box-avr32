@@ -57,8 +57,10 @@ static uint16_t volume_gain_q15(uint16_t adc)
 /* DAC output: two interleaved-stereo half blocks the PDCA alternates between. */
 static int16_t g_dac_buffer[AUDIO_BLOCK_HW * 2];
 
-/* Raw (pre-volume) mix for the USB mic. */
-int16_t RawOutBuffer[AUDIO_BLOCK_HW];
+/* Stereo-interleaved capture buffer for the USB mic.  It carries the
+ * compressor output (post-compressor, pre-volume, L=R); the USB capture
+ * writer down-mixes it to mono. */
+int16_t MicCaptureBuffer[AUDIO_BLOCK_HW];
 
 volatile uint32_t g_volume = 512;        /* 0..1023, from the pot (control task) */
 
@@ -297,8 +299,8 @@ void audio_task(void *pv)
 				__asm__("min %0, %1, %2" : "=r"(t) : "r"(t), "r"(32767));
 				rec = (int16_t)t;
 			}
-			RawOutBuffer[idx] = rec;
-			RawOutBuffer[idx + 1] = rec;
+			MicCaptureBuffer[idx] = rec;
+			MicCaptureBuffer[idx + 1] = rec;
 			half[idx] = (int16_t)ov;
 			half[idx + 1] = (int16_t)ov;
 		}
@@ -308,8 +310,8 @@ void audio_task(void *pv)
 		#endif
 		memcpy(s_synth_prev, s_synth, sizeof(s_synth));
 
-		/* USB mic feed: raw mix (volume independent). */
-		udi_audio_capture_write(RawOutBuffer, AUDIO_BLOCK_HW / 2);
+		/* USB mic feed: post-compressor, pre-volume (volume independent). */
+		udi_audio_capture_write(MicCaptureBuffer, AUDIO_BLOCK_HW / 2);
 
 #if DAC_TEST_DC
 		/* Isolation: constant DC on both the DAC half and the USB feed. */
@@ -317,7 +319,7 @@ void audio_task(void *pv)
 			int16_t *h = half;
 			for (int i = 0; i < AUDIO_BLOCK_HW; i++) {
 				h[i] = 800;
-				RawOutBuffer[i] = 800;
+				MicCaptureBuffer[i] = 800;
 			}
 		}
 #endif

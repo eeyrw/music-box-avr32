@@ -44,10 +44,12 @@ src/
 
 ```
 SynthStep()（每 8 样本）       ← synth/SynthRender_avr32.S
-  → 预音量 int32 混音 s_synth[]
-  → compressor（可 COMP_BYPASS）→ 音量 Q15
-  → DAC 半缓冲 half[]（立体声 L=R）→ PDCA → SSC(I2S) → MAX98357A
-  → RawOutBuffer[]（预音量，立体声）→ udi_audio_capture_write()（单声道）→ USB 麦克风；峰值 → LED VU
+  → 预压缩 int32 混音 s_synth[]
+  → compressor（可 COMP_BYPASS）→ comp（压缩后、预音量）
+  → 音量 Q15 → DAC 半缓冲 half[]（立体声 L=R）→ PDCA → SSC(I2S) → MAX98357A
+  → comp → RawOutBuffer[]（立体声交织 L=R）→ udi_audio_capture_write()
+           （L/R 下混单声道）→ USB 麦克风
+  → s_synth 压缩前峰值 → LED VU
 ```
 
 - 半块 `AUDIO_BLOCK_HW=512` 个 16 位字（256 立体声帧 = 8 ms）。音频任务每次渲染一整块（256 单声道样本）。

@@ -114,7 +114,8 @@ AVR32716 明确指出并处理了这些点：
 ```
 audio_task 渲染半块（256 帧 / 8 ms）
         ├──────────────► SSC/PDCA → I2S DAC → 喇叭
-        └── RawOutBuffer → udi_audio_capture_write()
+        └── comp → RawOutBuffer → udi_audio_capture_write()
+                                   │ （压缩后、预音量；L/R 下混单声道）
                                    │ 2048-sample SPSC ring（生产者）
                          每 1 ms USB SOF（SOF ISR，消费者）
                                    │ PI 水位控制：31/32/33 样本帧

@@ -11,7 +11,8 @@
 #define AUDIO_BLOCK_HW 512
 
 /* Raw (pre-volume) mix written by the audio task, stereo-interleaved L=R. */
-extern int16_t RawOutBuffer[AUDIO_BLOCK_HW];
+/* Post-compressor, pre-volume stereo capture buffer (L=R). */
+extern int16_t MicCaptureBuffer[AUDIO_BLOCK_HW];
 
 /* Volume knob 0..1023, updated by the control task from the pot. */
 extern volatile uint32_t g_volume;

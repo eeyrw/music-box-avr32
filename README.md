@@ -1,6 +1,6 @@
 # Music Box · AVR32 波表音乐盒
 
-AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 下载口 + USB-MIDI + UAC1 麦克风采集预音量为单声道，采样率 32000 Hz）。
+AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 下载口 + USB-MIDI + UAC1 麦克风采集压缩后、预音量的信号为单声道，采样率 32000 Hz）。
 
 `AT32UC3B0512 · 51.2 MHz · 24 声部 · FreeRTOS · I2S 32.0 kHz · USB CDC+MIDI+UAC1 · MIT`
 
@@ -13,7 +13,7 @@ AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，�
 ## 系统概览
 
 - **合成器（BankSynth）**：Flash 中的大端波表库，`SynthStep()` 每 8 样本步进一次，24 声部；热路径为手写 AVR32 汇编 `SynthRender_avr32.S`。
-- **渲染路径**：`SynthStep` → 压缩器（可旁路）→ 音量 → DAC 半缓冲（立体声）；同一批样本作为**预音量混音**喂给 USB 麦克风与 LED VU。
+- **渲染路径**：`SynthStep` → 压缩器（可旁路）→ 音量 → DAC 半缓冲（立体声）；压缩后、预音量的信号喂给 USB 麦克风；LED VU 取压缩前峰值。
 - **RTOS**：FreeRTOS，音频任务优先级 4（最高），按键/LED 3，Player/控制 2，CDC 下载 1；PDCA 半块中断唤醒音频任务。
 - **输出**：SSC I2S 主机，PDCA 双缓冲（2×256 帧 = 8 ms/半块），TF 帧对齐启动。
 - **输入/控制**：3 个用户按键（去抖 + 短按/长按）、电位器音量（ADC + IIR）、两路 PWM LED（INDICATOR VU / STATUS 状态）。

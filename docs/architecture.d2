@@ -11,7 +11,8 @@ mcu: "AT32UC3B0512 · AVR32 UC3B · 51.2 MHz\n512 KB Flash · 96 KB SRAM · Free
   synth: "Wavetable Synth\nSynthAsmFrame · 24 voices\nvoice-outer" {
     style.fill: "#fff1cc"; style.stroke: "#d99a00"; style.stroke-width: 3
   }
-  mix: "Mix / Gain\ncompressor · -12 dBFS · 3:1\nDAC = comp × volume Q15" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
+  comp: "Compressor\n-12 dBFS · 3:1 · +2 dB" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
+  mix: "Volume Q15\nDAC = comp × volume Q15" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
   ssc: "SSC I2S + PDCA\n32 kHz 16-bit stereo\ndouble buffer (8 ms)" { style.fill: "#e6efff"; style.stroke: "#3f6fd8" }
 
   data: "Flash tables" {
@@ -21,20 +22,21 @@ mcu: "AT32UC3B0512 · AVR32 UC3B · 51.2 MHz\n512 KB Flash · 96 KB SRAM · Free
     env: "Envelope\n2^-x Q16 · 33" { style.fill: "#e2e8f0"; style.stroke: "#94a3b8" }
   }
 
-  raw: "RawOutBuffer\npre-volume mix L=R" { style.fill: "#efe9fd"; style.stroke: "#7a5bd0" }
+  raw: "Capture buffer\npost-comp · pre-volume" { style.fill: "#efe9fd"; style.stroke: "#7a5bd0" }
   usb: "USB composite\nCDC + MIDI + UAC1 mic" { style.fill: "#efe9fd"; style.stroke: "#7a5bd0" }
   pot: "ADC pot → IIR\nvolume 0..1023" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
-  led: "PWM → LED VU\nraw peak" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
+  led: "PWM → LED VU\npre-comp peak" { style.fill: "#e7f6ec"; style.stroke: "#3aa657" }
 
   player -> synth: "NoteOn / tick"
   data.wave -> synth
   data.env -> synth
-  synth -> mix: "raw mix"
-  synth -> raw: "raw"
+  synth -> comp: "raw mix"
+  comp -> mix: "compressed"
+  comp -> raw: "mono capture"
   mix -> ssc: "I2S frames"
   pot -> mix: "volume"
-  raw -> usb: "raw → mic"
-  raw -> led: "peak"
+  raw -> usb: "mic"
+  synth -> led: "pre-comp peak"
 }
 
 amp: "MAX98357A\nI2S amp + speaker" { style.fill: "#fdeaea"; style.stroke: "#d9534f" }
