@@ -15,7 +15,7 @@
 
 - 应用区从 0x80000000 开始（保留现有 `.reset`/`_trampoline` 布局）。
 - Bank 区固定从 **0x80018000** 开始，到 Flash 末尾。
-- Body 最大 `0x67A00 = 424,448 B`；当前合成 MusicBox ~58k v8 bank 为 **58,340 B**。
+- Body 最大 `0x67C00 = 424,960 B`；当前合成 MusicBox ~58k v8 bank 为 **58,340 B**。
 - metadata 最后写，上传中断时读成 EMPTY/静音。
 
 ### 应用区实际占用
@@ -112,7 +112,7 @@ Map 中可确认：
 
 `bank_flash_state()`：
 
-1. 若 metadata 有效，检查 `length <= 0x67A00`、body CRC == metadata.crc，
+1. 若 metadata 有效，检查 `length <= 0x67C00`、body CRC == metadata.crc，
    且 body 以合法 WTB1 头开始 -> `BANK_STATE_OK`；
 2. 否则检查 body 是否等于编译进去的出厂 bank（`g_waveTableBankSize` +
    `g_waveTableBankCrc`）-> 这也兼容从旧布局迁移的首次启动；

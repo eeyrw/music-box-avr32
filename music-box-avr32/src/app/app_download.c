@@ -247,7 +247,7 @@ static void bank_finish(void)
         bank_abort("ERR crc-flash");
         return;
     }
-    if (s_total < 20u || !bank_flash_header_ok()) {
+    if (!bank_flash_body_ok(s_total)) {
         bank_abort("ERR bank");
         return;
     }

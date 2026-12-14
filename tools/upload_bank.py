@@ -12,6 +12,7 @@ Usage (run with the project venv so pyserial is available):
 from __future__ import annotations
 
 import argparse
+import struct
 import sys
 import time
 from pathlib import Path
@@ -28,7 +29,57 @@ from mb_serial import (
     write_payload,
 )
 
-BANK_BODY_MAX = 0x67A00  # 424448, matches BANK_FLASH_MAX_IMAGE in BankFlash.h
+BANK_BODY_MAX = 0x67C00  # 424960, matches BANK_FLASH_MAX_IMAGE in BankFlash.h
+EXPECTED_RATE = 32000
+
+
+def validate_bank(data: bytes) -> str:
+    """Reject a non-v8 / wrong-rate / out-of-bounds image on the host.
+
+    The firmware also validates the image, but doing it before the erase means
+    a bad bank never destroys the currently working internal-flash bank.
+    """
+    if len(data) < 20:
+        raise ValueError("file is shorter than a v8 header")
+    magic, version, hsize, zones, presets, instr, rate, _flags = \
+        struct.unpack_from(">4sHHHHHIH", data, 0)
+    if magic != b"WTB1" or version != 8 or hsize != 20:
+        raise ValueError(
+            f"not a v8 WTB1 bank (magic={magic!r} version={version} header={hsize})"
+        )
+    if rate != EXPECTED_RATE:
+        raise ValueError(f"bank output_rate={rate} Hz, expected {EXPECTED_RATE}")
+
+    p_off = 20
+    i_off = p_off + presets * 8
+    z_off = i_off + instr * 8
+    pcm_off = z_off + zones * 36
+    if pcm_off > len(data):
+        raise ValueError(
+            f"tables end at {pcm_off} but file is {len(data)} bytes"
+        )
+
+    for i in range(presets):
+        _b, _p, _kl, _kh, first, count = struct.unpack_from(">BBBBHH", data, p_off + i * 8)
+        if first + count > instr:
+            raise ValueError(f"preset {i}: instruments {first}+{count} > {instr}")
+    for i in range(instr):
+        first, count, _kl, _kh, _rsv = struct.unpack_from(">HHBBH", data, i_off + i * 8)
+        if first + count > zones:
+            raise ValueError(f"instrument {i}: zones {first}+{count} > {zones}")
+    for i in range(zones):
+        v = struct.unpack_from(">IIHHHHHHHHHHBBBBBBbb", data, z_off + i * 36)
+        soff, _pscale, slen, llen = v[0], v[1], v[2], v[3]
+        flags = v[17]
+        if slen == 0 or llen > slen or _pscale == 0:
+            raise ValueError(f"zone {i}: invalid length/loop/pitch_scale")
+        width = 1 if (flags & 4) else 2
+        need = slen + (2 if llen else 1)
+        if soff > len(data) - pcm_off:
+            raise ValueError(f"zone {i}: sample_offset {soff} out of range")
+        if need > (len(data) - pcm_off - soff) // width:
+            raise ValueError(f"zone {i}: PCM {need * width} B exceeds file")
+    return f"v8 mcu32k, {zones} zones, {presets} presets, {instr} instruments, {rate} Hz"
 
 
 def _session(ser, data: bytes, crc: int, device: str) -> int:
@@ -79,7 +130,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(
         description="Upload a WaveTableBank.bin into the internal bank flash."
     )
-    ap.add_argument("file", type=Path, help="bank body file (max 60928 bytes)")
+    ap.add_argument("file", type=Path, help=f"bank body file (max {BANK_BODY_MAX} bytes)")
     ap.add_argument("--port", help="serial device (default: auto-detect the CDC port)")
     ap.add_argument("--baud", type=int, default=115200,
                     help="ignored by the USB CDC firmware")
@@ -96,6 +147,12 @@ def main(argv=None) -> int:
             f"bank is {len(data)} bytes; the internal-flash region holds at most "
             f"{BANK_BODY_MAX}"
         )
+
+    try:
+        summary = validate_bank(data)
+    except ValueError as exc:
+        sys.exit(f"invalid bank: {exc}")
+    print(f"Bank: {summary}")
 
     crc = crc32(data)
     try:

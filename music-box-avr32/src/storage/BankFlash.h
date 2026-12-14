@@ -60,6 +60,10 @@ int bank_flash_valid(uint32_t *len_out);
 /* True when the body begins with a valid v8 WTB1 header (does not CRC it). */
 int bank_flash_header_ok(void);
 
+/* Full v8 image validation up to `len` bytes: header, output rate, preset /
+ * instrument indices and every zone's PCM bounds.  Does not CRC. */
+int bank_flash_body_ok(uint32_t len);
+
 /* Erase/program helpers for the upload protocol.  Offsets are relative to the
  * bank body start and are rounded to 512-byte pages. */
 int bank_flash_erase(uint32_t offset, uint32_t len);

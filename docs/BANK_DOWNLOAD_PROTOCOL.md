@@ -80,7 +80,7 @@ INFO size=0 count=20
 0x8007FE00 .. 0x8007FFFF    512 B   scratch（FLASHC 自测）
 ```
 
-- `BANK_FLASH_MAX_IMAGE = 0x67A00`（424,448 B）。
+- `BANK_FLASH_MAX_IMAGE = 0x67C00`（424,960 B）。
 - metadata：
 
 ```c

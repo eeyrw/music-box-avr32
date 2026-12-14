@@ -1,5 +1,6 @@
 #include "BankFlash.h"
 #include "WaveTableBank.h"
+#include "SynthTables.h"
 #include "flashc.h"
 #include <string.h>
 
@@ -40,6 +41,62 @@ static int bank_header_ok(const uint8_t *body)
            h->header_size == sizeof(WaveTableBankHeader);
 }
 
+/* Full v8 image check: header, output rate, preset/instrument indices and
+ * every zone's PCM bounds.  BankFlash only sees bytes, so this must reject
+ * an incompatible image before it is accepted as the live bank; otherwise
+ * bank_flash_state() says OK and the synth later refuses to play it. */
+static int bank_image_ok(const uint8_t *body, uint32_t len)
+{
+    const WaveTableBankHeader *h = (const WaveTableBankHeader *)body;
+    const WaveTableBankPreset *p;
+    const WaveTableBankInstrument *ins;
+    const WaveTableBankZone *z;
+    uint32_t p_off, i_off, z_off, pcm_off, i;
+
+    if (len < sizeof(*h) || !bank_header_ok(body))
+        return 0;
+    if (h->output_rate != SYNTH_SAMPLE_RATE_HZ)
+        return 0;
+
+    p_off = sizeof(*h);
+    i_off = p_off + (uint32_t)h->preset_count * sizeof(*p);
+    z_off = i_off + (uint32_t)h->instrument_count * sizeof(*ins);
+    pcm_off = z_off + (uint32_t)h->zone_count * sizeof(*z);
+    if (pcm_off > len)
+        return 0;
+
+    p = (const WaveTableBankPreset *)(body + p_off);
+    for (i = 0; i < h->preset_count; i++, p++) {
+        if (p->first_instrument > h->instrument_count ||
+            p->instrument_count > h->instrument_count - p->first_instrument)
+            return 0;
+    }
+
+    ins = (const WaveTableBankInstrument *)(body + i_off);
+    for (i = 0; i < h->instrument_count; i++, ins++) {
+        if (ins->first_zone > h->zone_count ||
+            ins->zone_count > h->zone_count - ins->first_zone)
+            return 0;
+    }
+
+    z = (const WaveTableBankZone *)(body + z_off);
+    for (i = 0; i < h->zone_count; i++, z++) {
+        uint32_t width = (z->flags & 4u) ? 1u : 2u;
+        uint32_t need;
+
+        if (z->sample_len == 0u || z->loop_len > z->sample_len ||
+            z->pitch_scale_q32 == 0u)
+            return 0;
+        need = (uint32_t)z->sample_len + (z->loop_len ? 2u : 1u);
+        if (z->sample_offset > len - pcm_off)
+            return 0;
+        if (need > (len - pcm_off - z->sample_offset) / width)
+            return 0;
+    }
+
+    return 1;
+}
+
 const uint8_t *bank_flash_body(void)
 {
     return g_waveTableBank;
@@ -61,7 +118,7 @@ bank_state_t bank_flash_state(uint32_t *len_out)
     if (m->magic == BANK_META_MAGIC && m->version == BANK_META_VERSION &&
         m->length >= sizeof(WaveTableBankHeader) &&
         m->length <= BANK_FLASH_MAX_IMAGE &&
-        bank_header_ok(body) &&
+        bank_image_ok(body, m->length) &&
         bank_flash_crc32(body, m->length) == m->crc) {
         if (len_out)
             *len_out = m->length;
@@ -76,7 +133,7 @@ bank_state_t bank_flash_state(uint32_t *len_out)
         uint32_t len = g_waveTableBankSize;
 
         if (len >= sizeof(WaveTableBankHeader) && len <= BANK_FLASH_MAX_IMAGE &&
-            bank_header_ok(body) &&
+            bank_image_ok(body, len) &&
             bank_flash_crc32(body, len) == g_waveTableBankCrc) {
             if (len_out)
                 *len_out = len;
@@ -105,6 +162,11 @@ int bank_flash_valid(uint32_t *len_out)
 int bank_flash_header_ok(void)
 {
     return bank_header_ok(bank_flash_body());
+}
+
+int bank_flash_body_ok(uint32_t len)
+{
+    return bank_image_ok(bank_flash_body(), len);
 }
 
 static uint32_t bank_page_number(uint32_t offset)

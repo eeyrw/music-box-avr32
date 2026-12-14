@@ -12,7 +12,7 @@ Status legend: ✅ fixed (this session, code only, not flashed) · ⏳ pending �
 | P0-3 | `audio_recover_if_stalled()` tested TEN (software-set only) → dead; real stall = permanent silence | app_audio.c; §16.6.10 | ✅ (`TRC\|TERR` + SSC re-init per errata #2) |
 | P0-4 | SynthAsm clobbered callee-saved r1–r7 (caller's `synth` in r7 corrupted) | SynthRender_avr32.S | ✅ in working tree; **HEAD commit still has the bug — commit needed** |
 | P0-5 | Tick `COMPARE += period` grows without bound (COUNT clears on match) → tick slows/dies | port.c; arch doc | ✅ → `COMPARE = period` |
-| P0-6 | Bank converter left the interpolation guard halfword little-endian → click every loop pass | wtb_to_be.py:82; bank_be.c off 30670 | ✅ (tool `(sample_len+1)*2`, bank byte `02 3d`) |
+| P0-6 | Bank converter left the interpolation guard halfword little-endian → click every loop pass | wtb_to_be.py:82; bank_be.c off 30670 | ✅ (tool `(sample_len+1)*2`, bank byte `02 3d`; converter later retired — WaveTableUtils now emits v8 big-endian directly) |
 
 ## P1 — fixed this session
 
@@ -162,3 +162,53 @@ halt): **5339 ticks in 5.015 s = 1064.6 Hz**.
 - 10 s MIDI playback + UAC1 capture: `drop=0 under=0 epfail=0`,
   `pkt=10006`, `p31=393 p32=9303 p33=311`, ring level ≈1138,
   `CPU=51200000`, audio rms ≈4255.
+
+## Round-7 — Bank/CDC integrity audit (fixed, flashed & verified)
+
+### Finding 1: bank images were only header-checked
+
+`BankFlash.c` accepted any body whose first 20 bytes looked like a v8 header.
+A wrong-rate, truncated or structurally invalid bank could be written and
+accepted as `BANK_STATE_OK`, then rejected later by `SynthCore::bank_ready()`
+(silence with a valid-looking `K` reply).
+
+Fixed in two layers:
+
+- Firmware: `bank_image_ok()` now validates `output_rate == 32000`, preset /
+  instrument index ranges, zone `sample_len`/`loop_len`, `pitch_scale_q32`
+  and every zone's PCM bounds before metadata is written
+  (`bank_flash_body_ok()`, used by `bank_flash_state()` and `bank_finish()`).
+- Host: `tools/upload_bank.py validate_bank()` runs the same checks before the
+  device is erased, so a bad file cannot destroy the current bank.
+
+Verified on hardware with a raw upload that bypassed the host check: a 197680 B
+image with `output_rate=44100` returned `ERR bank`; `K` then reported
+`state=0`; a valid Full upload restored `state=1 len=197680`.
+
+### Finding 2: max-image constant was inconsistent
+
+`BANK_FLASH_MAX_IMAGE` is `0x67C00` (424960 B), but docs and the host tool used
+`0x67A00` (424448 B), rejecting a legal 512-byte tail. Fixed in
+`BANK_DOWNLOAD_PROTOCOL.md`, `FLASH_LAYOUT_NOTES.md` and `upload_bank.py`.
+
+### Finding 3: factory fallback is not a backup of arbitrary uploads
+
+The compiled-in factory bank is the 58 KB MusicBox tier; the active internal
+bank is the 197680 B Full tier uploaded over CDC. The metadata path is valid,
+so playback uses Full. If an upload is interrupted, metadata is erased by
+design (so a half-written bank is never played); the factory fallback then
+checks the 58 KB size/CRC against the body, which is no longer that image, and
+`K` reports EMPTY. The device is not bricked, but it needs another upload.
+This is a deliberate trade-off; making the factory image Full (and reflashing
+the app) is the only way to make the fallback match the Full tier.
+
+### Round-7 verification
+
+- Host validation: wrong rate / version 7 / truncated images are rejected
+  before the port is opened.
+- Firmware validation: wrong-rate raw upload -> `ERR bank`, `K state=0`.
+- Valid Full upload -> `OK`, `K state=1 len=197680`.
+- MusicBox Full held-note decay on hardware: RMS `2477 -> 1271 -> 508 -> 139
+  -> 16 -> 0` (USB mic, no NoteOff).
+- Envelope review: `ENV_DECAY` ramps to `sustain_cb`, then `ENV_SUSTAIN` holds;
+  `keynum_to_decay` scaling and target-zero retirement are wired correctly.
