@@ -114,7 +114,6 @@ set(C_SRCS
   score/sspl_data.c
   storage/BankFlash.c
   storage/bank_be.c
-  storage/bank_be_crc.c
   storage/spi_flash.c
   FreeRTOS/tasks.c
   FreeRTOS/queue.c

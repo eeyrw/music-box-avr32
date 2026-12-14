@@ -90,10 +90,10 @@ heap=3488 hwa=1453 hwp=456 hwc=938 hwd=187 hwb=197 hwl=204
 独立的低优先级 `download_task`（384 words，优先级 1）里，`control_task` 只保留
 MIDI/电位器/调试行。主机不读 CDC 或上传进行中都不会再拖死 MIDI、按键和调试输出。
 
-实测完整上传 `bank_be.bin`（30676 B）后：
+实测完整上传 v8 Flute TB bank（227,912 B）后：
 
 ```text
-R -> OK -> K state=1 len=30676
+R -> OK -> K state=1 len=227912
 heap=3488 ... hwd=187 ...
 ```
 

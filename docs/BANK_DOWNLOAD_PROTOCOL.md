@@ -134,6 +134,17 @@ Flash 网标正好相反，所以驱动必须 **GPIO bit-bang**（Mode 0，MSB f
 .venv-linux/bin/python tools/upload_bank.py bank.bin --port /dev/ttyACM0
 ```
 
+上传的必须是 **大端 v8 bank**（`WaveTableBank.bin`）。由 WaveTableUtils 直接生成，
+固件不再转换：
+
+```bash
+cd /mnt/C/Users/yuan/Desktop/WaveTableUtils
+.venv-linux/bin/python WaveTableBankGenerator.py \
+  --sf2 soundfont/TimGM6mb.sf2 --preset "Flute TB" --layout mcu32k \
+  --channel left --endian big --outputDir out/flute_v8
+# 上传 out/flute_v8/WaveTableBank.bin
+```
+
 `tools/mb_serial.py` 自动按 `03EB:2423` + CDC 数据接口（IF1）查找端口，
 找不到时可用 `--port` 指定。调试口不参与下载协议。
 
@@ -141,14 +152,14 @@ Flash 网标正好相反，所以驱动必须 **GPIO bit-bang**（Mode 0，MSB f
 
 ```text
 I -> INFO size=0 count=20
-X 30676 0xFDBF69FA -> R
+X 227912 0x38CE0E24 -> R
 payload -> OK
-K -> bank state=1 len=30676
+K -> bank state=1 len=227912
 ```
 
 上传后 MIDI 播放/USB 录音正常；外部 SPI Flash 未焊接时 `W` 返回
 `ERR no-spi`，不影响内部 bank。Round-3 用独立 `download_task` 重新验证过
-30676 B 上传，`hwd=187`（384 words 栈），MIDI/音频不受影响。
+227912 B 上传，`hwd=187`（384 words 栈），MIDI/音频不受影响。
 
 ## 7. 故障注入与回放
 

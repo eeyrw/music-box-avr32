@@ -832,7 +832,6 @@
     <Compile Include="src\score\sspl_data.c"><SubType>compile</SubType></Compile>
     <Compile Include="src\storage\BankFlash.c"><SubType>compile</SubType></Compile>
     <Compile Include="src\storage\bank_be.c"><SubType>compile</SubType></Compile>
-    <Compile Include="src\storage\bank_be_crc.c"><SubType>compile</SubType></Compile>
     <Compile Include="src\storage\spi_flash.c"><SubType>compile</SubType></Compile>
     <Compile Include="src\FreeRTOS\tasks.c"><SubType>compile</SubType></Compile>
     <Compile Include="src\FreeRTOS\queue.c"><SubType>compile</SubType></Compile>

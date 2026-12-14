@@ -15,7 +15,7 @@
 
 - 应用区从 0x80000000 开始（保留现有 `.reset`/`_trampoline` 布局）。
 - Bank 区固定从 **0x80018000** 开始，到 Flash 末尾。
-- Body 最大 `0x67A00 = 424,448 B`；当前 bank 只有 **30,676 B**。
+- Body 最大 `0x67A00 = 424,448 B`；当前 Flute TB v8 bank 为 **227,912 B**。
 - metadata 最后写，上传中断时读成 EMPTY/静音。
 
 ### 应用区实际占用
@@ -64,6 +64,23 @@ malloc/realloc/free 等约 17 KB 的 printf/malloc 簇已被 GC 掉；当前应�
 ```c
 const uint8_t g_waveTableBank[]
     __attribute__((section(".bank"), aligned(4))) = { ... };
+const uint32_t g_waveTableBankSize = 227912u;
+const uint32_t g_waveTableBankCrc  = 0x38CE0E24u;
+```
+
+`bank_be.c` 由 WaveTableUtils 直接以 **大端** 生成，固件侧不再做字节序转换：
+
+```bash
+cd /mnt/C/Users/yuan/Desktop/WaveTableUtils
+.venv-linux/bin/python WaveTableBankGenerator.py \
+  --sf2 soundfont/TimGM6mb.sf2 --preset "Flute TB" --layout mcu32k \
+  --channel left --endian big \
+  --c-symbol g_waveTableBank --c-section .bank \
+  --c-size-symbol g_waveTableBankSize \
+  --c-crc-symbol g_waveTableBankCrc \
+  --outputDir out/flute_v8
+cp out/flute_v8/WaveTableBankData.c \
+   /mnt/C/Users/yuan/Desktop/music-box-avr32/music-box-avr32/src/storage/bank_be.c
 ```
 
 链接时增加：
@@ -80,7 +97,7 @@ CMake 与 Atmel Studio 工程（`.cproj` 的 `LinkerFlags`）都已同步。
 Map 中可确认：
 
 ```text
-.bank   0x0000000080018200   0x77d4
+.bank   0x0000000080018200   0x37a48
         0x0000000080018200   g_waveTableBank
 ```
 
@@ -105,7 +122,7 @@ Map 中可确认：
 当前实测：
 
 ```text
-K -> bank state=1 len=30676
+K -> bank state=1 len=227912
 ```
 
 ## 4. 内部 FLASHC 烧写研究
@@ -166,7 +183,7 @@ scratch 页擦除/写入/读回/再擦除。CDC 不再暴露 `B`/`F` 调试命�
 ## 6. 已验证
 
 - `.bank` body 固定在 `0x80018200`，metadata 在 `0x80018000`，app 与 bank 不重叠。
-- `K` -> `bank state=1 len=30676`；出厂 bank 可播放。
-- `tools/upload_bank.py` 通过 CDC `X` 上传 30,676 B：`R` -> `OK` -> `K state=1`。
+- `K` -> `bank state=1 len=227912`；出厂 Flute TB v8 bank 可播放。
+- `tools/upload_bank.py` 通过 CDC `X` 上传 227,912 B：`R` -> `OK` -> `K state=1`。
 - 上传后 MIDI 播放/USB 录音正常。
 - 外部 SPI Flash 未焊接时 `I size=0`、`W` 返回 `ERR no-spi`，不影响内部 bank。

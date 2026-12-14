@@ -1,6 +1,6 @@
 # Music Box · AVR32 波表音乐盒
 
-AT32UC3B0512 上的**复音波表合成器**：内置钢琴/颤音等波表，按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 下载口 + USB-MIDI + UAC1 麦克风采集压缩后、预音量的信号为单声道，采样率 32000 Hz）。
+AT32UC3B0512 上的**复音波表合成器**：内置 Flute TB 波表（v8，227912 B），按 SSCR 曲谱播放，经 I2S 输出到 MAX98357A；同时是一个 **USB 复合设备**（CDC 下载口 + USB-MIDI + UAC1 麦克风采集压缩后、预音量的信号为单声道，采样率 32000 Hz）。
 
 `AT32UC3B0512 · 51.2 MHz · 24 声部 · FreeRTOS · I2S 32.0 kHz · USB CDC+MIDI+UAC1 · MIT`
 
