@@ -167,9 +167,16 @@ target_link_options(music-box-avr32.elf PRIVATE
 set_target_properties(music-box-avr32.elf PROPERTIES SUFFIX "")
 
 add_custom_command(TARGET music-box-avr32.elf POST_BUILD
+  # Full factory image: application + the compiled-in .bank section.
   COMMAND ${CMAKE_OBJCOPY} -O ihex
           -R .eeprom -R .fuse -R .lock -R .signature
           $<TARGET_FILE:music-box-avr32.elf>
           ${CMAKE_BINARY_DIR}/music-box-avr32.hex
+  # Application-only image: no .bank, so flashing it preserves the
+  # WaveTableBank and its metadata that were written over CDC.
+  COMMAND ${CMAKE_OBJCOPY} -O ihex
+          -R .eeprom -R .fuse -R .lock -R .signature -R .bank
+          $<TARGET_FILE:music-box-avr32.elf>
+          ${CMAKE_BINARY_DIR}/music-box-avr32-app.hex
   COMMAND ${CMAKE_SIZE} $<TARGET_FILE:music-box-avr32.elf>
 )

@@ -17,6 +17,9 @@
 1 Mbaud），每秒输出 `cpu=...` 统计行。设备号会随枚举顺序变化，脚本优先用
 `/dev/serial/by-id/` 路径。
 
+日常 JTAG 更新请用 `tools/flash_fw.py --mode app`（app-only hex），
+否则完整的 `music-box-avr32.hex` 会把 `.bank` 恢复成出厂镜像。
+
 ## 2. 命令
 
 | 命令 | 作用 |

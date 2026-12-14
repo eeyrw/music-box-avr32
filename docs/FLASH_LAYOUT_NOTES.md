@@ -89,6 +89,12 @@ cp out/musicbox_v8/WaveTableBankData.c \
 -Wl,--section-start=.bank=0x80018200
 ```
 
+构建会生成两个 hex：
+
+- `music-box-avr32.hex`：完整镜像，包含 `.bank`（全量/出厂烧写）；
+- `music-box-avr32-app.hex`：`objcopy -R .bank`，只写 app，日常更新不会擦除
+  CDC 上传的 bank 和 metadata。
+
 CMake 与 Atmel Studio 工程（`.cproj` 的 `LinkerFlags`）都已同步。
 `bank_flash_body()` 直接返回 `g_waveTableBank`，所以 `--gc-sections`
 不会把 bank 段丢掉；同时 `bank_flash_state()` 会检查它确实位于

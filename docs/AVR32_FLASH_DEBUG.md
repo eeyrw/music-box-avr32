@@ -67,12 +67,31 @@ $py = ".venv\Scripts\python.exe"
 
 ### 3.4 烧写 hex / 校验 / 复位
 
+推荐用项目脚本，按是否保留 WaveTableBank 选择模式：
+
+```bash
+# 应用更新：只写 app，保留 CDC 上传的 bank/metadata
+.venv-linux/bin/python tools/flash_fw.py --mode app
+
+# 全量/出厂：app + 编译进去的 .bank
+.venv-linux/bin/python tools/flash_fw.py --mode full
+```
+
+对应的镜像：
+
+- `build_linux_cmake/music-box-avr32-app.hex`：`objcopy -R .bank`，最高地址在
+  `0x8000E...`，不碰 `0x80018000` 之后的 bank/metadata；
+- `build_linux_cmake/music-box-avr32.hex`：完整镜像，包含 `.bank`（从
+  `0x80018200` 开始）。
+
+手工命令：
+
 ```powershell
 & $py -c "import sys; from pymcuprog.pymcuprog import main; sys.exit(main())" `
-    write -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32.hex --verify
+    write -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32-app.hex --verify
 
 & $py -c "import sys; from pymcuprog.pymcuprog import main; sys.exit(main())" `
-    verify -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32.hex
+    verify -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32-app.hex
 
 & $py -c "import sys; from pymcuprog.pymcuprog import main; sys.exit(main())" `
     reset -t jtagice3 -d at32uc3b0512
@@ -82,6 +101,8 @@ $py = ".venv\Scripts\python.exe"
 
 - `write -f *.hex` 不需要先手动擦除；每页在写入前会自动擦除。
 - `--erase` 会在写入前先做一次芯片擦除。
+- **不要用完整的 `music-box-avr32.hex` 做日常应用更新**：它会把 `.bank` 恢复成
+  出厂嵌进去的镜像，覆盖 CDC 上传的钢琴/MusicBox 等音色。
 - 默认 JTAG 时钟为 8 MHz（固件参数单位是 kHz，代码默认 8000）。需要更稳时可加 `-c 1M`。
 
 ### 3.5 User page（512 字节）

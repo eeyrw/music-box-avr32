@@ -69,12 +69,23 @@ cmake --build build_linux_cmake
 
 ## 烧录
 
+两种模式，区别是**是否写入 `.bank` 区**：
+
+```bash
+# 应用更新：只写 app，保留 CDC 上传的 WaveTableBank 和 metadata
+.venv-linux/bin/python tools/flash_fw.py --mode app
+
+# 全量/出厂：app + 编译进去的 bank（会覆盖 CDC 上传的音色）
+.venv-linux/bin/python tools/flash_fw.py --mode full
+```
+
+底层对应 `build_linux_cmake/music-box-avr32-app.hex`（已排除 `.bank`）和
+`music-box-avr32.hex`（完整镜像）。手工命令：
+
 ```powershell
 $env:PYTHONPATH = "pyedbglib-fork;pymcuprog-fork"
 & .venv\Scripts\python.exe -c "import sys;from pymcuprog.pymcuprog import main;sys.exit(main())" `
-    write -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32.hex --verify
-& .venv\Scripts\python.exe -c "import sys;from pymcuprog.pymcuprog import main;sys.exit(main())" `
-    reset -t jtagice3 -d at32uc3b0512
+    write -t jtagice3 -d at32uc3b0512 -f build_cmake\music-box-avr32-app.hex --verify
 ```
 
 完整调试/断点/寄存器说明见 `docs/AVR32_FLASH_DEBUG.md`。
