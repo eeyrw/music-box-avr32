@@ -291,7 +291,7 @@ void PlayerInit(void)
     s_index = 0;
 
     if (s_note_queue == NULL)
-        s_note_queue = xQueueCreate(32, sizeof(synth_evt_t));
+        s_note_queue = xQueueCreate(64, sizeof(synth_evt_t));
 
     (void)SSPL_InitFlash(&s_sspl, SSPL_FLASH_OFFSET, spi_flash_size());
 }

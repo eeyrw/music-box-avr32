@@ -103,6 +103,7 @@ set(C_SRCS
   app/app_pot.c
   app/app_led.c
   app/app_download.c
+  app/app_fault.c
   app/app_midi.c
   app/app_ui.c
   synth/SynthCore.c

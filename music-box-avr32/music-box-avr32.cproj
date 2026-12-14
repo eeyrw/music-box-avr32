@@ -816,6 +816,9 @@
     <Compile Include="src\app\app_download.c">
       <SubType>compile</SubType>
     </Compile>
+    <Compile Include="src\app\app_fault.c">
+      <SubType>compile</SubType>
+    </Compile>
     <Compile Include="src\app\app_midi.c">
       <SubType>compile</SubType>
     </Compile>

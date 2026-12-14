@@ -9,11 +9,13 @@
 |---|---|
 | USB VID:PID | `03EB:2423` |
 | 接口 | CDC ACM 数据接口 IF1 |
-| Linux 设备 | `/dev/ttyACM1`（通常） |
+| Linux 设备 | `usb-MusicBox_AVR32_WaveTable_Synth_MBX0001-if00`（通常是 `/dev/ttyACM0`） |
 | 协议 | PIC32 `flash_task` 的 ASCII 命令行 + 原始 payload |
 | CRC | CRC-32/ISO-HDLC，与 `zlib.crc32` 一致 |
 
-调试串口仍在 `/dev/ttyACM0`（CH343，1 Mbaud），每秒输出 `cpu=...` 统计行。
+调试串口在独立的 USB-UART（当前为 WCH `1a86:55db`，通常是 `/dev/ttyACM1`，
+1 Mbaud），每秒输出 `cpu=...` 统计行。设备号会随枚举顺序变化，脚本优先用
+`/dev/serial/by-id/` 路径。
 
 ## 2. 命令
 
@@ -25,6 +27,7 @@
 | `K` | `bank state=<0 empty|1 ok|2 corrupt> len=<bytes>\r\n` |
 | `P` / `S` | 播放 / 停止 |
 | `N` / `B` / `T` | 下一首 / 上一首 / 播放暂停切换 |
+| `F` | 注入一次测试故障：打印 `FAULT code=99`，WDT 复位，下次启动打印 `PREV FAULT` |
 | `H` | 帮助 |
 
 ### `X <len> <crc32>`：内部 WaveTableBank
@@ -128,7 +131,7 @@ Flash 网标正好相反，所以驱动必须 **GPIO bit-bang**（Mode 0，MSB f
 .venv-linux/bin/python tools/upload_sspl.py playlist.sspl
 
 # 指定端口
-.venv-linux/bin/python tools/upload_bank.py bank.bin --port /dev/ttyACM1
+.venv-linux/bin/python tools/upload_bank.py bank.bin --port /dev/ttyACM0
 ```
 
 `tools/mb_serial.py` 自动按 `03EB:2423` + CDC 数据接口（IF1）查找端口，
@@ -144,4 +147,20 @@ K -> bank state=1 len=30676
 ```
 
 上传后 MIDI 播放/USB 录音正常；外部 SPI Flash 未焊接时 `W` 返回
-`ERR no-spi`，不影响内部 bank。
+`ERR no-spi`，不影响内部 bank。Round-3 用独立 `download_task` 重新验证过
+30676 B 上传，`hwd=187`（384 words 栈），MIDI/音频不受影响。
+
+## 7. 故障注入与回放
+
+`F` 不会回 CDC 文本：故障处理会立即关中断并进入复位流程，USB 回复发不出去；
+以 UART 的 `FAULT` 行为准。测试结果：
+
+```text
+FAULT code=99 where=cdc - watchdog reset
+RC=00000008                 # WDT reset
+PREV FAULT code=99 where=cdc - watchdog reset
+```
+
+故障记录写在 SRAM `0x00016F00`（主栈 `0x17000` 下方），带 magic + 反码；
+WDT 约 4.5 s 后复位。启动时 `mb_fault_report_boot()` 打印上次故障并清 magic，
+正常启动没有 `PREV` 行。真实断言/栈溢出/内存失败也会走同一路径。

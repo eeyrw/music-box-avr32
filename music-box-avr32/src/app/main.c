@@ -13,6 +13,7 @@
 #include "app_pot.h"
 #include "app_led.h"
 #include "app_download.h"
+#include "app_fault.h"
 #include "spi_flash.h"
 #include "app_midi.h"
 #include "synth_bench.h"
@@ -49,8 +50,9 @@ static TaskHandle_t s_player_task;
 static TaskHandle_t s_ctl_task;
 static TaskHandle_t s_btn_task;
 static TaskHandle_t s_led_task;
+static TaskHandle_t s_dl_task;
 
-/* Low-priority housekeeping: CDC download, USB-MIDI, volume pot. */
+/* Low-priority housekeeping: USB-MIDI, volume pot, 1 s debug line. */
 static void control_task(void *pv)
 {
 	uint32_t div = 0;
@@ -59,7 +61,6 @@ static void control_task(void *pv)
 
 	(void)pv;
 	for (;;) {
-		download_service();
 		midi_service();
 		if (++div >= 10) {          /* ~100 Hz pot sampling */
 			div = 0;
@@ -100,6 +101,7 @@ static void control_task(void *pv)
 				print_dbg(" hwa=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_audio_task));
 				print_dbg(" hwp=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_player_task));
 				print_dbg(" hwc=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_ctl_task));
+				print_dbg(" hwd=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_dl_task));
 				print_dbg(" hwb=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_btn_task));
 				print_dbg(" hwl=");   print_dbg_ulong((unsigned long)uxTaskGetStackHighWaterMark(s_led_task));
 				print_dbg("\r\n");
@@ -127,17 +129,14 @@ static TaskHandle_t create_task(TaskFunction_t fn, const char *name,
 {
 	TaskHandle_t handle = NULL;
 
-	if (xTaskCreate(fn, name, depth, NULL, prio, &handle) != pdPASS) {
-		print_dbg("TASK FAIL: ");
-		print_dbg(name);
-		print_dbg("\r\n");
-		for (;;) { }
-	}
+	if (xTaskCreate(fn, name, depth, NULL, prio, &handle) != pdPASS)
+		mb_fault_halt(MB_FAULT_TASK_CREATE, name);
 	return handle;
 }
 
 int main(void)
 {
+	mb_wdt_disable();
 	sysclk_init();
 	prof_timer_init();
 	/* COUNT/COMPARE (the FreeRTOS tick) live in the SYSTIMER clock domain. */
@@ -147,6 +146,7 @@ int main(void)
 	print_dbg("RC=");
 	print_dbg_hex((unsigned long)pm_get_reset_cause(&AVR32_PM));
 	print_dbg("\r\n");
+	mb_fault_report_boot();
 
 #if SYNTH_BENCH
 	synth_bench_run();
@@ -176,7 +176,8 @@ int main(void)
 	s_ctl_task    = create_task(control_task, "ctl", 1024, 2);
 	s_btn_task    = create_task(app_ui_button_task, "btn", 256, 3);
 	s_led_task    = create_task(led_task, "led", 256, 3);
+	s_dl_task     = create_task(download_task, "dl", 384, 1);
 
 	vTaskStartScheduler();
-	for (;;) { }
+	mb_fault_halt(MB_FAULT_SCHED_RET, "scheduler");
 }

@@ -72,7 +72,9 @@
 #define portSTACK_LIMIT_PADDING                  32
 
 #ifndef __ASSEMBLER__
-#define configASSERT( x ) do { if( ( x ) == 0 ) { for( ;; ) { } } } while( 0 )
+#include "app_fault.h"
+/* Fatal assertion: latch, report on the debug UART and reset via WDT. */
+#define configASSERT( x ) do { if( ( x ) == 0 ) { mb_fault_assert( __FILE__, __LINE__ ); } } while( 0 )
 #endif
 
 #endif /* FREERTOS_CONFIG_H */

@@ -12,6 +12,7 @@
  *   W <addr> <len> <crc>  -> external SPI-flash score upload (reserved)
  *   K                     -> bank state=<0|1|2> len=<bytes>
  *   P/S/N/B/T             -> playback controls
+ *   F                     -> inject a test fault (WDT reset + PREV report)
  *
  * No snprintf/newlib stdio is used here; replies are built with a tiny
  * decimal/hex formatter.
@@ -21,6 +22,7 @@
 #include "task.h"
 #include "udi_cdc.h"
 #include "app_download.h"
+#include "app_fault.h"
 #include "app_audio.h"
 #include "app_ui.h"
 #include "BankFlash.h"
@@ -430,8 +432,12 @@ static void handle_line(char *line)
         dl_puts(player_cmd(UI_KEY3_SHORT) ? "OK\r\n" : "ERR busy\r\n");
     } else if (*p == 'T' || *p == 't') {
         dl_puts(player_cmd(UI_KEY1_SHORT) ? "OK\r\n" : "ERR busy\r\n");
+    } else if (*p == 'F' || *p == 'f') {
+        /* The reset follows immediately; a CDC reply cannot be flushed with
+         * interrupts disabled, so the UART fault report is the acknowledgement. */
+        mb_fault_halt(MB_FAULT_TEST, "cdc");
     } else if (*p == 'H' || *p == 'h') {
-        dl_puts("I | X <len> <crc32> | W <addr> <len> <crc32> | K | P S N B T\r\n");
+        dl_puts("I | X <len> <crc32> | W <addr> <len> <crc32> | K | P S N B T | F\r\n");
     } else {
         dl_puts("ERR cmd\r\n");
     }
@@ -467,6 +473,15 @@ static void bank_service(void)
     }
 
     bank_finish();
+}
+
+void download_task(void *pv)
+{
+    (void)pv;
+    for (;;) {
+        download_service();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
 }
 
 void download_service(void)
